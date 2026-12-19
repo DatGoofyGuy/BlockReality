@@ -1,0 +1,14 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>BlockVR Studio</title>
+<meta name="claude:search" content="BlockVR Studio is a Scratch-style editor for making WebXR virtual reality games in the browser. You snap together code blocks, edit 3D models by moving points, draw a 2D heads-up display in an SVG editor, arrange 3D scenes (a project can have several) with move, rotate and scale tools, plus engine objects for the player head, hands and background. A Tutorial button offers starter projects to build from. A Sounds tab edits sounds with a waveform, volume, pitch, speed and equalizer and exports WAV or MP3. Projects save as one zip file that can include custom sounds and imported 3D models, then play or export a standalone HTML game. Similar to Scratch 3.0 but for VR.">
+<link rel="stylesheet" href="styles.css"></head><body>
+<header><b>BlockVR Studio</b><input id="nm" aria-label="Project name"><button id="bT">Tutorial</button><button id="bN">New</button><button id="bS" title="Save the project, with its sounds and models, as one file">Save</button><button id="bO" title="Open a saved project (.bvr, .zip or .json)">Open</button><button id="bJ">Project JSON</button><button id="bE">Export game</button></header>
+<main><section id="ed"><nav class="tabs" id="tb"></nav><div id="pane"></div></section>
+<aside id="side"><div id="sw"><div class="bar"><button id="fl" title="Play">⚑ Play</button><button id="st" title="Stop">■</button><span id="tl"></span><button id="fs" title="Full screen">⛶</button></div><div id="stage"></div></div><div id="sp"></div></aside></main><div id="toast"></div>
+<div id="snap"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="engine.js"></script>
+<script src="editor.js"></script>
+<script src="sounds.js"></script>
+<script src="tutorials.js"></script>
+</body></html>
