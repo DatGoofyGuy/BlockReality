@@ -137,8 +137,8 @@ plus the project JSON and the assets as base64. So:
 
 ## Things to watch for
 
-- Editor shortcuts are on `window`, so Backspace deletes the selected object unless a text field has
-  focus. Only the Add object dialog blocks them; with other dialogs open they still reach the scene behind.
+- Editor shortcuts are on `window`, so Backspace deletes the selected object. They are ignored while a
+  text field has focus, during Play, or while any `.ov` dialog is open, so give every new dialog that class.
 - Shortcuts go to the stage or the editor depending on which the pointer last entered (`hover`).
 - Saving and exporting call `gcAssets()`, which drops models no object uses. Sounds are always kept.
 - Editing a sound replaces its bytes in `BIN` with WAV and sets `ext` to `wav`.

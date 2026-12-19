@@ -205,7 +205,7 @@ p.append(h('div',{className:'col'},bar,h('div',{className:'vw',style:'background
 function showTab(anim){var p=$('#pane');if(typeof stopPlay==='function')stopPlay();if(anim){p.classList.add('swap');setTimeout(()=>p.classList.remove('swap'),320)}if(tab!=='model')ssync();p.innerHTML='';$('#tb').innerHTML='';[['code','Code'],['model','Model'],['hud','HUD'],['sounds','Sounds']].forEach(t=>$('#tb').append(h('button',{className:tab===t[0]?'on':'',textContent:t[1],onclick:()=>{if(tab==='model')ssync();tab=t[0];showTab(1)}})));
 tab==='code'?codeUI(p):tab==='model'?modelUI(p):tab==='sounds'?soundsUI(p):hudUI(p)}
 function delKey(c){c=c||(hover==='main'?tab:'scene');if(c==='scene'&&cur()){if(isEng(sel))return toast('Engine objects cannot be deleted');P.objects=P.objects.filter(o=>o.id!==sel);selo(P.objects[0]&&P.objects[0].id)}else if(c==='model')delV();else if(c==='sounds'&&typeof sndCut==='function')sndCut();else if(c==='code'&&bsel)delBlock(bsel,bselL);else if(c==='hud'&&hsel!=null){P.hud.splice(hsel,1);hsel=null;hdraw();hprops()}}
-addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||playing)return;K[e.code]=1;var c=hover==='main'?tab:'scene';
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||playing||$('.ov'))return;K[e.code]=1;var c=hover==='main'?tab:'scene';
 if(e.code==='Backspace'||e.code==='Delete'){e.preventDefault();delKey()}
 var t={Digit1:'move',Digit2:'rotate',Digit3:'scale'}[e.code];if(t&&c!=='code'&&c!=='hud'){var v=c==='model'?MV:SV;v.setTool(t);c==='model'?showTab():tl()}
 if(c==='sounds'&&typeof soundKey==='function')soundKey(e);
