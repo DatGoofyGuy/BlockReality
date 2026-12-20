@@ -41,6 +41,8 @@ main{flex:1;display:flex;min-height:0;gap:6px;padding:6px}
 #sp .tabs{margin:-6px -6px 6px;border-radius:6px 6px 0 0}#sp .tabs button{padding:6px 16px}
 #stage{overflow:hidden;min-height:0}#stage:fullscreen{aspect-ratio:auto}
 #stage canvas,.vw canvas{position:absolute;inset:0;width:100%;height:100%}
+.vbub{position:fixed;z-index:8;background:#fff;color:#1f2933;border:1px solid #0003;border-radius:10px;padding:5px 12px;font-weight:600;max-width:min(320px,90vw);overflow-wrap:anywhere;box-shadow:0 3px 10px #0004;pointer-events:none;animation:pop .18s ease-out both}
+.vbub::after{content:'';position:absolute;left:var(--tx,50%);bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fff}.vbub.below::after{bottom:auto;top:-7px;border:7px solid transparent;border-top:0;border-bottom-color:#fff}
 .rep.bool{border:0;border-radius:0;padding:2px 17px;clip-path:polygon(11px 0,calc(100% - 11px) 0,100% 50%,calc(100% - 11px) 100%,11px 100%,0 50%)}
 .bslot{display:inline-block;vertical-align:middle;min-width:40px;height:20px;margin:0 2px;background:rgba(0,0,0,.28);clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 50%,calc(100% - 9px) 100%,9px 100%,0 50%)}
 .bslot.hot{background:#4ade80}#pal .bslot{pointer-events:none}.els{padding:3px 6px;font-weight:700;font-size:12px}
@@ -51,6 +53,7 @@ header #bT{background:#fff;color:#14532d;font-weight:700;border:0}
 .pvc{width:150px;height:150px;border-radius:10px;background:radial-gradient(circle at 50% 40%,var(--hl),transparent 72%)}.pci{display:flex;align-items:center;justify-content:center;font-size:64px;color:var(--ac);border:2px dashed var(--bd)}
 .tcard{border:1px solid var(--bd);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:4px}.tcard h4{margin:0;color:var(--ac)}.tcard p{margin:0;font-size:12px}.tcard button{margin-top:auto}
 .card ol{margin:0;padding-left:18px}
+.xf{display:flex;flex-direction:column;gap:6px}.xf button{text-align:left;padding:8px 10px}.xf small{display:block;opacity:.75;margin-top:2px;line-height:1.35}
 
 /* ---- motion ---- */
 @keyframes fade{from{opacity:0}to{opacity:1}}

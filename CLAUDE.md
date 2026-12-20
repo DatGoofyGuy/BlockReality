@@ -31,7 +31,7 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
 | `index.html` | Page shell. Header: `#nm` name, `#bT` Tutorial, `#bN` New, `#bS` Save, `#bO` Open, `#bJ` Project JSON, `#bE` Export. `#tb` editor tabs, `#pane` editor, `#stage` 3D stage, `#sp` panel under the stage, `#fl`/`#st`/`#fs` play/stop/full screen, `#toast`, `#snap` (block drop marker) |
 | `styles.css` | Theme variables (`--mb`, `--ac`, `--pn`, ...; light and dark), layout, the motion section, sound-editor styles |
 | `engine.js` | The runtime `Game(P, el, assets)`, model parsers (`objParse`, `glbParse`, `parseModel`), mesh helpers (`geoOf`, `impGeo`, `makeObj`, `place`, `setupScene`), `b64buf`. Copied into every exported game |
-| `editor.js` | Everything else in the editor: presets, migrations, `View()` (3D view with gizmo), stage, Engine/Project/Scene panel, block tables and dragging, Model tab, HUD tab, shortcuts, Add object dialog, assets, save/open, play, export, `load()` |
+| `editor.js` | Everything else in the editor: presets, migrations, `View()` (3D view with gizmo), stage, Engine/Project/Scene panel, block tables and dragging, Model tab, model exporter (`modelExportUI`), HUD tab, shortcuts, Add object dialog, assets, save/open, play, export, `load()` |
 | `sounds.js` | Sounds tab: `soundsUI`, waveform editing, EQ, pitch/speed (`wsola`), undo/redo, WAV/MP3 export |
 | `tutorials.js` | Tutorial dialog (`tutorialUI`) and the starter projects (`TUT`, built with `tproj`) |
 | `build.py` | Single-file build. It matches the exact `<link>`/`<script src>` tags in `index.html`; a new script must also be added to its list. Source files must not contain `</script` (it asserts this for JS) |
@@ -113,8 +113,11 @@ plus the project JSON and the assets as base64. So:
 
 - Command or hat: add to `BL` (`[label with {} slots, defaults, isHat, hasBody, hasElse]`) and `CATS`
   in `editor.js`, and a `case` in `run()` in `engine.js`. A new hat also goes in `HATS`, and something must spawn it.
-- Reporter: add to `RP` (`[label, defaults, isBoolean]`), the fourth item of its `CATS` row, the
-  `rcol` colour list, and a `case` in `val()`.
+- Reporter: add to `RP` (`[label, defaults, isBoolean]`), the fourth item of its `CATS` row, and the
+  `rcol` colour list. A pure calculation goes in `opVal()` (top level in `engine.js`, shared by the game
+  and the editor); one that reads game state goes in `val()` inside `Game`, plus a stand-in case in
+  `peekVal()` in `editor.js`. Clicking a reporter shows its value in a bubble: during Play the game
+  answers through `game.peek()`, otherwise `peekVal()` gives the value at the start of the game.
 - Special defaults: `@bool`, `@var`, `@sound`, `@scene`; an array makes a dropdown.
 - A loop must `yield` every pass or the game freezes.
 - If a block refers to a variable, sound or scene, update the code that renames or deletes those:
@@ -141,6 +144,10 @@ plus the project JSON and the assets as base64. So:
   text field has focus, during Play, or while any `.ov` dialog is open, so give every new dialog that class.
 - Shortcuts go to the stage or the editor depending on which the pointer last entered (`hover`).
 - Saving and exporting call `gcAssets()`, which drops models no object uses. Sounds are always kept.
+- The model exporter (Model tab, Export…) writes the selected object's mesh, without its Scene-tab
+  transform, as GLB, glTF, OBJ+MTL (zipped), STL (turned Z-up) or PLY. It lives in `editor.js`, not
+  the runtime. glTF colours are written as linear sRGB, but `glbParse` reads them back with a 2.2 gamma,
+  so a GLB re-imported into BlockVR can shift a colour by a few steps.
 - Editing a sound replaces its bytes in `BIN` with WAV and sets `ext` to `wav`.
 - Browsers limit WebGL contexts. Reuse a renderer (the Add object previews share one) instead of creating one per item.
 
