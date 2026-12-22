@@ -172,7 +172,16 @@ plus the project JSON and the assets as base64. So:
   2048 px; the UI tab matches its on-screen pixels), so code that hit-tests or sizes screens must use `S.w`/`S.h`, never the canvas's.
   The editor's 3D views and the game render at up to 2× device pixels. The game copies the scene's screens on load, so blocks never change `P`.
   Buttons are hit by raycasting the mouse or a controller onto the screen's plane (`uiHit`).
-  On the stage a panel can be dragged (`panelGrab`; Shift moves it up or down), and a click opens it in the UI tab.
+  On the stage a panel can be dragged (`panelGrab`; Shift moves it up or down), and a click selects it. Panels are also
+  listed after the objects in the Scene tab. The selected panel is `psel` (`pscr()` returns it, only while the Scene tab is
+  open); `selo` clears it. With a panel selected, the gizmo moves it, turns it around y (`ry`) and scales its width (`pw`),
+  `props()` shows its fields, and Delete removes it (`panelDel`).
+- Panels have their own scripts: a screen may carry `stacks` and `loose` like an object (added when it is first selected).
+  The Code tab edits `cobj()` (the selected panel, else `cur()`), so Code-tab code must use `cobj()`, never `cur()`.
+  `eachObj` also visits screens that have `stacks`, so renames and deletes reach them. In `Game`, `loadScene` makes an
+  object for each panel (`ob.pnl`, `ob.g` is the panel mesh, `ob.o` the screen copy); show/hide/delete set the screen's
+  `vis`, because `drawUI` sets the mesh's visibility from it every frame. Panels never join the physics world, and a
+  screen's scripts run only while it is a panel.
   Undo skips snapshots while a stage or Model-view drag is in progress (`VDRAG`, `busy()` in `View`).
 - SVGs drawn in the SVG dialog keep their shapes as JSON in a `data-bvr` attribute, so they can be edited
   again; other SVGs can only be replaced. The dialog is laid out like TurboWarp's costume editor, with the same
@@ -183,6 +192,16 @@ plus the project JSON and the assets as base64. So:
   texture is a PNG image asset; `texOwn` copies it before painting if another object shares it. Every mesh helper that
   rebuilds faces must keep `f[4]` and call `slotFill`. Imported GLB textures come through `glbParse` (`uv`, `grp`, `imgs`).
 - The `laser` block and `P.vr.laser` toggle the controller laser pointers (`laserUp` in `Game`).
+- Blocks that name an object (`dist2`, `prop`) use the `@obj`/`@obj2` dropdowns (`objDD`): `_self` (the object running
+  the block), `head`, `lhand`, `rhand`, scene object ids and panel ids. `tgt()` in `Game` resolves them; `dupScene` remaps ids
+  inside the copied scene's blocks. Face buttons (`facebtn`, `faceBtn`) read the WebXR gamepad (xr-standard: 4/5 are A/B or X/Y, 3 the stick).
+- Graphic effects (`fx`, `chfx`, `clrfx`; `fxOf`/`fxSet`/`fxUp` in `Game`) live on the game object (`ob.fx`), never in `P`.
+  `fxUp` recolours vertex colours from a saved copy (`userData.c0`) and sets material opacity; the head has no effects.
+- Sliders are styled in `styles.css` (not the vertical EQ ones). `rngFill` sets `--v`, the filled part of the track, on
+  input and whenever a slider is added to the page, so code that sets a slider's value without an event should call it.
+- Dropdowns are styled in `styles.css` too: a chevron drawn with gradients in `currentColor` (a rule that sets the
+  `background` shorthand on a select wipes it, as `.blk select` shows). Where `appearance:base-select` is supported the
+  open list (`::picker(select)`, `option`) is styled; other browsers show their own list.
 - While a block is dragged, `ghost()` puts translucent copies (`_g`) into the target list and marks the
   block it attaches to `.snapto`. `unghost()` must run before the drop, and undo skips snapshots meanwhile.
 - The model exporter (Model tab, Export…) writes the selected object's mesh, without its Scene-tab
