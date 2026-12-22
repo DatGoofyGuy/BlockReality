@@ -61,9 +61,9 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
 - `saveFile(name, blob, isZip)`: async; returns `'saved'|'zipped'|'declined'|'error'`.
 - `walk`, `prune`, `eachObj`, `eachRep`: visit blocks, objects and reporters across the project.
 
-## Project format (ver 6)
+## Project format (ver 7)
 
-    { ver: 6, name, sky,                      // sky: background colour
+    { ver: 7, name, sky,                      // sky: background colour
       assets: [{id, kind: 'sound'|'model'|'image', name, ext}],   // image ext: png, jpg or svg
       vars:   ['score', ...],                 // names only; every variable starts at 0
       engine: {head, lhand, rhand, bg},       // fixed ids; bg has no p/r/s/m
@@ -102,14 +102,16 @@ A `.bvr` file is a zip: `project.json` (which is `P`) plus `assets/<id>.<ext>`. 
 3. `migrate4` -> ver 4: wraps `objects` in `scenes`, adds `engine`
 4. `migrate5` -> ver 5: boolean slots; old hats (`click`, `near`, `key`, `ctl`) become `whenb`
 5. `migrate6` -> ver 6: the project-wide `hud` becomes a screen named HUD in every scene (same ids)
+6. `migrate7` -> ver 7: the comparison reporters `gt lt eq ge le ne` become `compare` (operator dropdown). They are
+   gone from the palette, but `RP` and `opVal` keep them so older exported games and pasted blocks still work
 
-Steps 1-3 run only when the project has `objects` and no `scenes`; `migrate5` and `migrate6` always run. `load` then
+Steps 1-3 run only when the project has `objects` and no `scenes`; `migrate5` to `migrate7` always run. `load` then
 validates and throws on a bad project before replacing `P`.
 
-The default project `dp()` starts from a ver 3 literal (`dp0`) and runs through `migrate4`/`migrate5`/`migrate6`.
+The default project `dp()` starts from a ver 3 literal (`dp0`) and runs through `migrate4` to `migrate7`.
 `tproj()` (`tutorials.js`) still builds ver 5 projects with a `hud`; `load()` upgrades them.
-To change the format: add `migrate7` guarded by `if(p.ver>=7)return`, call it in **both `load()` and
-`dp()`**, and update the literal `ver:6` in `blank()`. Never edit an
+To change the format: add `migrate8` guarded by `if(p.ver>=8)return`, call it in **both `load()` and
+`dp()`**, and update the literal `ver:7` in `blank()`. Never edit an
 old migration in a way that changes its result.
 
 ## Exported games
@@ -194,7 +196,8 @@ plus the project JSON and the assets as base64. So:
 - The `laser` block and `P.vr.laser` toggle the controller laser pointers (`laserUp` in `Game`).
 - Blocks that name an object (`dist2`, `prop`) use the `@obj`/`@obj2` dropdowns (`objDD`): `_self` (the object running
   the block), `head`, `lhand`, `rhand`, scene object ids and panel ids. `tgt()` in `Game` resolves them; `dupScene` remaps ids
-  inside the copied scene's blocks. Face buttons (`facebtn`, `faceBtn`) read the WebXR gamepad (xr-standard: 4/5 are A/B or X/Y, 3 the stick).
+  inside the copied scene's blocks. `touchobj` (`touchOb`, `boxOf`) compares world-space bounding boxes, so it works without
+  physics; the head is a 25 cm box at the camera, hidden or deleted objects touch nothing. `@objt` lists scene objects first. Face buttons (`facebtn`, `faceBtn`) read the WebXR gamepad (xr-standard: 4/5 are A/B or X/Y, 3 the stick).
 - Graphic effects (`fx`, `chfx`, `clrfx`; `fxOf`/`fxSet`/`fxUp` in `Game`) live on the game object (`ob.fx`), never in `P`.
   `fxUp` recolours vertex colours from a saved copy (`userData.c0`) and sets material opacity; the head has no effects.
 - Sliders are styled in `styles.css` (not the vertical EQ ones). `rngFill` sets `--v`, the filled part of the track, on
