@@ -1,0 +1,13 @@
+1. Having smooth shapes in model editor, smoothing vertices and faces to be more rounded, rounded is configurable with a float variable with a slider.
+2. Importing textures via .PNG or .JPG with textures being imported with imported model files that support textures, with texture paint editor in model tab with models made with engine model editor.
+3. More organization and correlation, having model, UI and sounds tab effect scene, code effect objects, sounds correlate to scene could be confusing to some. Revamping some front-end elements could be beneficial.
+4. Sound waveform should be smooth, matching with the editor style, togglable with preferences button on top bar.
+5. Faces should be able to be edited and extended, have more features like Unity Pro-builder.
+6. Buttons at top bar should be minimized with a drop-down menu to reduce button count. Such as a "Manage Project" button that pulls up more buttons below it to save, open, get project JSON. Package project should be its own button on the far right of the top bar.
+7. Toggleable laser pointer for VR using blocks and can set the default using Configure tab.
+8. Shortcuts button moved inside menu when clicking the tutorial button on top bar, remove key bind descriptions throughout editor (such as move tools saying "Move (1)" to just "Move" or a icon of some sort).
+9. Buttons should be changed to icon to remove clutter that expand when hover over, toggleable in preferences.
+10. Background grid should move with scrolling.
+11. Comparison dropdown block (like the adding/subtraction dropdown block, but for the <, >, =, not equals, ect).
+12. Make SVG editor almost identical to the Turbowarp costume editor with key shortcuts.
+13. Give buttons the ability to have textures/sprites assigned to them.

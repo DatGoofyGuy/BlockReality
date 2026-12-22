@@ -32,10 +32,10 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
 
 | File | Owns |
 | --- | --- |
-| `index.html` | Page shell. Header: `#logo` (inline SVG, coloured by `--lgo`/`--lgt`/`--pn` so it follows the theme), `#nm` name, `#bT` Tutorial, `#bN` New, `#bS` Save, `#bO` Open, `#bJ` Project JSON, `#bE` Export, `#bK` Shortcuts, `#bP` Preferences. `#tb` editor tabs, `#pane` editor, `#stage` 3D stage, `#sp` panel under the stage, `#fl`/`#st`/`#fs` play/stop/full screen, `#toast`, `#snap` (block drop marker) |
+| `index.html` | Page shell. Header: `#logo` (inline SVG, coloured by `--lgo`/`--lgt`/`--pn` so it follows the theme), `#nm` name, the Project menu `#bM` (`#bN` New, `#bO` Open, `#bS` Save, `#bJ` Project JSON), the Tutorial menu `#bT` (`#bTu` Tutorials, `#bK` Shortcuts), `#bP` Preferences, and `#bE` Package project (export) on the far right. Menus are `.menu` > `.mbtn` + `.mlist`; `<i class="ic" data-i="name">` placeholders become icons from `ICO`. `#tb` editor tabs (drawn by `tbUI()`, grouped as object / scene / project), `#pane` editor, `#stage` 3D stage, `#sp` panel under the stage, `#fl`/`#st`/`#fs` play/stop/full screen, `#toast`, `#snap` (block drop marker) |
 | `styles.css` | Theme variables (`--mb`, `--ac`, `--pn`, ...; light and dark), layout, the motion section, sound-editor styles |
 | `engine.js` | The runtime `Game(P, el, assets)`, physics (`PhysWorld`), model parsers (`objParse`, `glbParse`, `parseModel`), mesh helpers (`geoOf`, `impGeo`, `makeObj`, `place`, `setupScene`), `b64buf`. Copied into every exported game |
-| `editor.js` | Everything else in the editor: presets, migrations, `View()` (3D view with gizmo), stage, Engine/Project/Scene panel, block tables and dragging, Model tab, model exporter (`modelExportUI`), UI tab (`uiUI`) and SVG drawing dialog (`svgEditUI`), Configure tab (`configUI`), shortcuts, Add object dialog, assets, save/open, play, export, `load()` |
+| `editor.js` | Everything else in the editor: presets, migrations, `View()` (3D view with gizmo), stage, Engine/Project/Scene panel, block tables and dragging, Model tab, model exporter (`modelExportUI`), UI tab (`uiUI`) and SVG drawing dialog (`svgEditUI`), settings pages (`configUI`), right-click menus (`ctxMenu`), shortcuts, Add object dialog, assets, save/open, play, export, `load()` |
 | `sounds.js` | Sounds tab: `soundsUI`, waveform editing, EQ, pitch/speed (`wsola`), undo/redo, WAV/MP3 export |
 | `tutorials.js` | Tutorial dialog (`tutorialUI`) and the starter projects (`TUT`, built with `tproj`) |
 | `build.py` | Single-file build. It matches the exact `<link>`/`<script src>` tags in `index.html`; a new script must also be added to its list. Source files must not contain `</script` (it asserts this for JS) |
@@ -48,7 +48,7 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
   current scene's objects, so it is never saved. `load()` replaces `P`; don't hold on to old references.
 - `sel`: selected object id, possibly `head`, `lhand`, `rhand` or `bg`. `cur()` returns that object;
   it can be undefined in an empty scene. `isEng(id)` tells engine objects apart.
-- `tab`: editor tab, `'code'|'model'|'ui'|'sounds'|'config'` (Configure). `btab`: lower panel tab, `'engine'|'project'|'scene'`.
+- `tab`: editor tab, `'code'|'model'|'ui'|'sounds'`, or a settings page opened by the gear beside each tab group: `'oset'` (selected object), `'sset'` (open scene), `'pset'` (project). `/set$/.test(tab)` tells them apart. `btab`: lower panel tab, `'engine'|'project'|'scene'`.
 - `BIN`: asset id -> original file bytes (ArrayBuffer). `MODELS`: asset id -> parsed mesh (declared in `engine.js`).
 - `OBJ`: object presets (Cube, Ball, Cone, Cylinder, Tree, Ground, Coin). `OBJD` holds their descriptions.
 - `mkO(name, pos, stacks)`: make an object from a preset. It does not add it to the scene.
@@ -67,13 +67,17 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
       assets: [{id, kind: 'sound'|'model'|'image', name, ext}],   // image ext: png, jpg or svg
       vars:   ['score', ...],                 // names only; every variable starts at 0
       engine: {head, lhand, rhand, bg},       // fixed ids; bg has no p/r/s/m
-      scenes: [{id, name, objects: [object], ui: [screen]}],
+      scenes: [{id, name, objects: [object], ui: [screen], bg?}],   // bg {c, img?}: the scene's own sky
       start, cur,                             // scene ids: game start, open in the editor
-      phys? }                                 // {g}: world gravity, default 9.81
+      phys?,                                  // {g}: world gravity, default 9.81
+      vr?,                                    // {laser:0}: laser pointers start off (Project settings)
+      skyimg? }                               // image asset id: a 360° equirectangular skybox
 
 - Object: `{id, name, p, r, s, m, stacks, loose?, phys?}`. `phys` holds only the physics settings the
   user changed (`rb, mass, grav, kin, col, bounce, fric, drag, adrag, fp, fr`); `physOf(o)` adds the defaults. `p` position, `r` rotation in degrees, `s` scale;
-  `m = {v: [[x,y,z]], f: [[a,b,c,'#colour']]}`. Imported models have `imp: <asset id>` instead of `m`.
+  `m = {v: [[x,y,z]], f: [[a,b,c,'#colour', slot?]], sm?, tex?, tm?, ts?, tn?}`. Imported models have `imp: <asset id>` instead of `m`.
+  `sm` 0..1 is Roundness (`smoothMesh` in engine.js, two Loop-subdivision passes; the points stay as edited). `tex` is an image
+  asset id; `tm` is `'paint'` (each face has a `slot` in an `tn`×`tn` atlas, `atlasUV`) or `'wrap'` (projected, repeated `ts` times).
 - Stack: `{x, y, b: [block]}`. Block: `{t, a: [args], k?, k2?}`, where `k` is the body and `k2` the else branch.
 - Reporter (sits in an arg): `{r, a}`, e.g. `{r:'var', a:['score']}`. An empty boolean slot is `null`.
   `loose` holds reporters lying on the workspace: `{x, y, r: reporter}`.
@@ -164,12 +168,21 @@ plus the project JSON and the assets as base64. So:
   tab keeps its own audio undo, which takes Ctrl+Z first when a sound is open.
 - Saving and exporting call `gcAssets()`, which drops models no object uses. Sounds and images are always kept.
 - UI screens are drawn by `uiDraw` (engine.js) in the UI tab, its thumbnails, the stage (panels only, `panels()`)
-  and the game, so they always match. The game copies the scene's screens on load, so blocks never change `P`.
+  and the game, so they always match. Screens are drawn larger than their canvas size (`uiCanvas`: up to 4×, at most
+  2048 px; the UI tab matches its on-screen pixels), so code that hit-tests or sizes screens must use `S.w`/`S.h`, never the canvas's.
+  The editor's 3D views and the game render at up to 2× device pixels. The game copies the scene's screens on load, so blocks never change `P`.
   Buttons are hit by raycasting the mouse or a controller onto the screen's plane (`uiHit`).
   On the stage a panel can be dragged (`panelGrab`; Shift moves it up or down), and a click opens it in the UI tab.
   Undo skips snapshots while a stage or Model-view drag is in progress (`VDRAG`, `busy()` in `View`).
 - SVGs drawn in the SVG dialog keep their shapes as JSON in a `data-bvr` attribute, so they can be edited
-  again; other SVGs can only be replaced.
+  again; other SVGs can only be replaced. The dialog is laid out like TurboWarp's costume editor, with the same
+  shortcuts (listed in `SHORTS`). Shapes may carry `rot`, `sx`/`sy` (flips), `g` (group id) and `sm` (smoothed brush
+  path); an `erase` stroke masks everything drawn before it. Inside `svgEditUI`, `D` is the drawing, not degrees.
+- Model tab: Points/Faces modes (`mmode`, `msel`, `fsel`), face tools (`extrudeF`, `flipF`, `subdivF`, `delF`, `mergeV`)
+  and texture painting (`mtool` brush/fill, `PCV` 1024 px canvases, `ETX` editor textures, `PUN` stroke undo). A painted
+  texture is a PNG image asset; `texOwn` copies it before painting if another object shares it. Every mesh helper that
+  rebuilds faces must keep `f[4]` and call `slotFill`. Imported GLB textures come through `glbParse` (`uv`, `grp`, `imgs`).
+- The `laser` block and `P.vr.laser` toggle the controller laser pointers (`laserUp` in `Game`).
 - While a block is dragged, `ghost()` puts translucent copies (`_g`) into the target list and marks the
   block it attaches to `.snapto`. `unghost()` must run before the drop, and undo skips snapshots meanwhile.
 - The model exporter (Model tab, Export…) writes the selected object's mesh, without its Scene-tab
@@ -186,11 +199,20 @@ plus the project JSON and the assets as base64. So:
   hop and "touching anything" flickers. Touching stays true for 6 steps after the last contact.
   The Physics blocks act only on the object's own dynamic rigid body; otherwise they do nothing.
 - Preferences (`prefsUI`, `#bP`, Ctrl+,) are editor settings, not project data: `PREF` (defaults in `PREFD`) is
-  stored in `localStorage` as `brs-prefs`, and `prefApply()` sets `data-theme`/`data-motion` and the `nopulse`/
-  `noglow` classes on `<html>` and the grid on every `View`. Code reads `PREF.x` directly (ghost, bubble, keys1...).
+  stored in `localStorage` as `brs-prefs`, and `prefCls()` (run at startup, and by `prefApply()`) sets `data-theme`/`data-motion` and the `nopulse`/
+  `noglow`/`icons` classes on `<html>`; `icons` folds `ib()` button labels until hover. `PREF.swave` picks the smooth waveform, and the grid on every `View`. Code reads `PREF.x` directly (ghost, bubble, keys1...).
   The leave warning compares `snapP()` with `SAVED`, set by `histReset()` (so by `load()`) and by a finished save.
-- The Configure tab (`configUI`) is built from `cfgSec` sections, `<details>` elements whose open state
-  lives in `CFGO`. Add later settings as more sections.
+- Settings pages (`configUI`, tabs `oset`/`sset`/`pset`) are built from `cfgSec` sections, `<details>` elements whose open state
+  lives in `CFGO`. Object: physics, or the Model section for the head and hands (`engModelSec`, `engImport`: an engine part
+  gets `imp` and keeps its built-in `m`; deleting `imp` brings it back; players never see the head model). Scene: name,
+  starting scene, its own sky (`sceneSecs`, `skySec(S)`). Project: sky, world physics, VR. Add later settings as more sections.
+- Skies: `skyOf(P, scene)` picks the scene's `bg` or the project's `sky`/`skyimg`. `skyTex` builds the panorama only after the
+  image loads (three.js converts it to a cube map once). The game sets it in `loadScene` (`skyUp`), the stage in `edSky()`.
+- Right-click menus: `ctxMenu(e, [[label, icon, action, disabled, danger], '-', ...])`, closed by `ctxClose()`. The shortcut
+  handler ignores keys while a `.ctx` menu is open. Blocks, workspace, reporters, object and scene tiles, sounds, UI
+  screens and UI elements have one; give new lists one too.
+- Movement: "move" and "slide" in the same frame on one object add up to no more than the larger of the two (`stepMv`,
+  frame counter `FRN`), so going diagonally is not faster. The stage fly does the same.
 - Editing a sound replaces its bytes in `BIN` with WAV and sets `ext` to `wav`.
 - Browsers limit WebGL contexts. Reuse a renderer (the Add object previews share one) instead of creating one per item.
 

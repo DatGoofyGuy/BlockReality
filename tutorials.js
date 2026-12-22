@@ -30,4 +30,4 @@ h('li',{textContent:'Engine, Project and Scene tabs (bottom right): the player a
 h('div',{className:'tgrid'},TUT.map(t=>h('div',{className:'tcard'},h('h4',{textContent:t.name}),h('p',{textContent:t.blurb}),h('p',{className:'mu',textContent:'You will see: '+t.learn}),
 h('button',{className:'on',textContent:'Use this project',onclick:()=>{close();try{load(t.make());toast('Loaded: '+t.name)}catch(e){toast('Could not load that project')}}})))),
 h('div',{},h('button',{textContent:'Close',onclick:close}))));document.body.append(m)}
-$('#bT').onclick=tutorialUI;
+$('#bTu').onclick=tutorialUI;
