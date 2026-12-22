@@ -11,3 +11,10 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Secrets and local settings
+.env
+.env.*
+*.pem
+*.key
+.claude/settings.local.json
