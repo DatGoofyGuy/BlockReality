@@ -1,12 +1,16 @@
-# BlockVR Studio
+# BlockReality Studio
+
+(Formerly BlockVR Studio. The folder, the `.bvr` extension, `data-bvr` and `dist/blockvr-single.html` keep the old name.)
 
 A browser-based, Scratch-3.0-style block editor for making WebXR VR games. It is modelled on
 **TurboWarp, not Scratch**: no accounts, no cloud, no public sharing. Users build games locally and
 export them as a `.bvr` project or a standalone `.html` game. Desktop apps are planned, not built.
 
 Plain JavaScript, no framework, no bundler, no npm. Libraries come from cdnjs: three.js r128 and
-JSZip 3.10.1 at startup, lamejs 1.2.1 only when exporting MP3. So the editor needs internet, and so
-do exported games (they load three.js from the CDN).
+JSZip 3.10.1 at startup, lamejs 1.2.1 only when exporting MP3, cannon.js 0.6.2 (physics) only when
+playing a project that has a rigid body. The header logo's font, Cascadia Code (OFL), comes from jsDelivr
+(`@fontsource/cascadia-code@5.3.1`) unless it is installed; the logo text stays hidden until it loads, or 3 s pass. So the editor needs internet, and so do exported games (they
+load three.js, and cannon.js if they use physics, from the CDN).
 
 ## Build and run
 
@@ -28,10 +32,10 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
 
 | File | Owns |
 | --- | --- |
-| `index.html` | Page shell. Header: `#nm` name, `#bT` Tutorial, `#bN` New, `#bS` Save, `#bO` Open, `#bJ` Project JSON, `#bE` Export. `#tb` editor tabs, `#pane` editor, `#stage` 3D stage, `#sp` panel under the stage, `#fl`/`#st`/`#fs` play/stop/full screen, `#toast`, `#snap` (block drop marker) |
+| `index.html` | Page shell. Header: `#logo` (inline SVG, coloured by `--lgo`/`--lgt`/`--pn` so it follows the theme), `#nm` name, `#bT` Tutorial, `#bN` New, `#bS` Save, `#bO` Open, `#bJ` Project JSON, `#bE` Export, `#bK` Shortcuts, `#bP` Preferences. `#tb` editor tabs, `#pane` editor, `#stage` 3D stage, `#sp` panel under the stage, `#fl`/`#st`/`#fs` play/stop/full screen, `#toast`, `#snap` (block drop marker) |
 | `styles.css` | Theme variables (`--mb`, `--ac`, `--pn`, ...; light and dark), layout, the motion section, sound-editor styles |
-| `engine.js` | The runtime `Game(P, el, assets)`, model parsers (`objParse`, `glbParse`, `parseModel`), mesh helpers (`geoOf`, `impGeo`, `makeObj`, `place`, `setupScene`), `b64buf`. Copied into every exported game |
-| `editor.js` | Everything else in the editor: presets, migrations, `View()` (3D view with gizmo), stage, Engine/Project/Scene panel, block tables and dragging, Model tab, model exporter (`modelExportUI`), HUD tab, shortcuts, Add object dialog, assets, save/open, play, export, `load()` |
+| `engine.js` | The runtime `Game(P, el, assets)`, physics (`PhysWorld`), model parsers (`objParse`, `glbParse`, `parseModel`), mesh helpers (`geoOf`, `impGeo`, `makeObj`, `place`, `setupScene`), `b64buf`. Copied into every exported game |
+| `editor.js` | Everything else in the editor: presets, migrations, `View()` (3D view with gizmo), stage, Engine/Project/Scene panel, block tables and dragging, Model tab, model exporter (`modelExportUI`), UI tab (`uiUI`) and SVG drawing dialog (`svgEditUI`), Configure tab (`configUI`), shortcuts, Add object dialog, assets, save/open, play, export, `load()` |
 | `sounds.js` | Sounds tab: `soundsUI`, waveform editing, EQ, pitch/speed (`wsola`), undo/redo, WAV/MP3 export |
 | `tutorials.js` | Tutorial dialog (`tutorialUI`) and the starter projects (`TUT`, built with `tproj`) |
 | `build.py` | Single-file build. It matches the exact `<link>`/`<script src>` tags in `index.html`; a new script must also be added to its list. Source files must not contain `</script` (it asserts this for JS) |
@@ -44,7 +48,7 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
   current scene's objects, so it is never saved. `load()` replaces `P`; don't hold on to old references.
 - `sel`: selected object id, possibly `head`, `lhand`, `rhand` or `bg`. `cur()` returns that object;
   it can be undefined in an empty scene. `isEng(id)` tells engine objects apart.
-- `tab`: editor tab, `'code'|'model'|'hud'|'sounds'`. `btab`: lower panel tab, `'engine'|'project'|'scene'`.
+- `tab`: editor tab, `'code'|'model'|'ui'|'sounds'|'config'` (Configure). `btab`: lower panel tab, `'engine'|'project'|'scene'`.
 - `BIN`: asset id -> original file bytes (ArrayBuffer). `MODELS`: asset id -> parsed mesh (declared in `engine.js`).
 - `OBJ`: object presets (Cube, Ball, Cone, Cylinder, Tree, Ground, Coin). `OBJD` holds their descriptions.
 - `mkO(name, pos, stacks)`: make an object from a preset. It does not add it to the scene.
@@ -57,22 +61,29 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
 - `saveFile(name, blob, isZip)`: async; returns `'saved'|'zipped'|'declined'|'error'`.
 - `walk`, `prune`, `eachObj`, `eachRep`: visit blocks, objects and reporters across the project.
 
-## Project format (ver 5)
+## Project format (ver 6)
 
-    { ver: 5, name, sky,                      // sky: background colour
-      assets: [{id, kind: 'sound'|'model', name, ext}],
+    { ver: 6, name, sky,                      // sky: background colour
+      assets: [{id, kind: 'sound'|'model'|'image', name, ext}],   // image ext: png, jpg or svg
       vars:   ['score', ...],                 // names only; every variable starts at 0
-      hud:    [{id, k: 'rect'|'circle'|'text', x, y, w, h, z, c, o, t}],  // 512x256 canvas
       engine: {head, lhand, rhand, bg},       // fixed ids; bg has no p/r/s/m
-      scenes: [{id, name, objects: [object]}],
-      start, cur }                            // scene ids: game start, open in the editor
+      scenes: [{id, name, objects: [object], ui: [screen]}],
+      start, cur,                             // scene ids: game start, open in the editor
+      phys? }                                 // {g}: world gravity, default 9.81
 
-- Object: `{id, name, p, r, s, m, stacks, loose?}`. `p` position, `r` rotation in degrees, `s` scale;
+- Object: `{id, name, p, r, s, m, stacks, loose?, phys?}`. `phys` holds only the physics settings the
+  user changed (`rb, mass, grav, kin, col, bounce, fric, drag, adrag, fp, fr`); `physOf(o)` adds the defaults. `p` position, `r` rotation in degrees, `s` scale;
   `m = {v: [[x,y,z]], f: [[a,b,c,'#colour']]}`. Imported models have `imp: <asset id>` instead of `m`.
 - Stack: `{x, y, b: [block]}`. Block: `{t, a: [args], k?, k2?}`, where `k` is the body and `k2` the else branch.
 - Reporter (sits in an arg): `{r, a}`, e.g. `{r:'var', a:['score']}`. An empty boolean slot is `null`.
   `loose` holds reporters lying on the workspace: `{x, y, r: reporter}`.
-- HUD text: `z` is font size, `o` opacity, and `{name}` shows a variable.
+- UI screen (each scene has its own, shown in the UI tab like Scratch costumes):
+  `{id, name, mode: 'hud'|'panel', vis, w, h, els, p?, ry?, pw?}`. A HUD sits 1 m in front of the camera
+  (512 px = 1.2 m); a panel stands in the world at `p`, turned `ry` degrees, `pw` metres wide. `vis` 0 hides it at start.
+- UI element: `{id, name, k: 'text'|'button'|'img'|'rect'|'circle', x, y, w, h, c, o, hid?}` in canvas pixels,
+  plus `t` and `z` (font size) for text and buttons, `tc` and `rr` (label colour, corner radius) for buttons,
+  `a` (image asset id) for images. `{name}` in `t` shows a variable. Element names are unique within a scene;
+  blocks store element and screen ids, so they work in any scene that has an element with that id.
 - Typed-in args become strings, so the runtime must coerce numbers (`n(i)` in `run`).
 
 A `.bvr` file is a zip: `project.json` (which is `P`) plus `assets/<id>.<ext>`. `openFile` also accepts
@@ -86,13 +97,15 @@ A `.bvr` file is a zip: `project.json` (which is `P`) plus `assets/<id>.<ext>`. 
 2. `migrate` -> ver 3: collects `vars`, drops `color` blocks, converts `size` to percent
 3. `migrate4` -> ver 4: wraps `objects` in `scenes`, adds `engine`
 4. `migrate5` -> ver 5: boolean slots; old hats (`click`, `near`, `key`, `ctl`) become `whenb`
+5. `migrate6` -> ver 6: the project-wide `hud` becomes a screen named HUD in every scene (same ids)
 
-Steps 1-3 run only when the project has `objects` and no `scenes`; `migrate5` always runs. `load` then
+Steps 1-3 run only when the project has `objects` and no `scenes`; `migrate5` and `migrate6` always run. `load` then
 validates and throws on a bad project before replacing `P`.
 
-The default project `dp()` starts from a ver 3 literal (`dp0`) and runs through `migrate4`/`migrate5`.
-To change the format: add `migrate6` guarded by `if(p.ver>=6)return`, call it in **both `load()` and
-`dp()`**, and update the literal `ver:5` in `blank()` and in `tproj()` (`tutorials.js`). Never edit an
+The default project `dp()` starts from a ver 3 literal (`dp0`) and runs through `migrate4`/`migrate5`/`migrate6`.
+`tproj()` (`tutorials.js`) still builds ver 5 projects with a `hud`; `load()` upgrades them.
+To change the format: add `migrate7` guarded by `if(p.ver>=7)return`, call it in **both `load()` and
+`dp()`**, and update the literal `ver:6` in `blank()`. Never edit an
 old migration in a way that changes its result.
 
 ## Exported games
@@ -118,7 +131,8 @@ plus the project JSON and the assets as base64. So:
   and the editor); one that reads game state goes in `val()` inside `Game`, plus a stand-in case in
   `peekVal()` in `editor.js`. Clicking a reporter shows its value in a bubble: during Play the game
   answers through `game.peek()`, otherwise `peekVal()` gives the value at the start of the game.
-- Special defaults: `@bool`, `@var`, `@sound`, `@scene`; an array makes a dropdown.
+- Special defaults: `@bool`, `@var`, `@sound`, `@scene`, and for the Graphics blocks `@uiel`, `@uibtn`, `@uiimg`,
+  `@uiscr`, `@image` (lists in `UIDD`, from the scene open in the editor); an array makes a dropdown.
 - A loop must `yield` every pass or the game freezes.
 - If a block refers to a variable, sound or scene, update the code that renames or deletes those:
   `renVar`, `delVar`, `delSnd`, `delScene`.
@@ -130,8 +144,8 @@ plus the project JSON and the assets as base64. So:
 - **Blocks are never JavaScript.** Never add a "run JS" block, or any block that evaluates user text as code.
 - **Old projects must always open.** Never rename or repurpose a block/reporter id or a saved field
   without a migration.
-- **`prefers-reduced-motion` must keep working.** A media query in `styles.css` covers CSS motion; motion
-  driven by JS must check `matchMedia` itself, as `addObjectUI` does.
+- **`prefers-reduced-motion` must keep working.** A media query in `styles.css` covers CSS motion (plus
+  `data-motion` on `<html>` from Preferences); motion driven by JS must check `calmUI()`, as `addObjectUI` does.
 - **The single-file build must keep working**: `build.py` -> `dist/blockvr-single.html`.
 - **`saveFile()` must keep both paths**: `claude.use('downloads')` (including the retry as `.zip` when an
   extension is rejected) when hosted as a Claude artifact, and the plain `<a download>` fallback elsewhere.
@@ -143,11 +157,40 @@ plus the project JSON and the assets as base64. So:
 - Editor shortcuts are on `window`, so Backspace deletes the selected object. They are ignored while a
   text field has focus, during Play, or while any `.ov` dialog is open, so give every new dialog that class.
 - Shortcuts go to the stage or the editor depending on which the pointer last entered (`hover`).
-- Saving and exporting call `gcAssets()`, which drops models no object uses. Sounds are always kept.
+- Shortcuts follow common editors: Ctrl (⌘ on Mac) + S/O/E/P/Z/Y/C/X/V/D, F2, arrows, `?`. Keep `SHORTS`
+  (the help list) in step with the `keydown` handler. Undo/redo (`histCheck`, `histGo`) snapshots `P` as
+  JSON after pointer, change and key events; any edit to `P` is picked up without extra calls, but code
+  that changes `P` on a timer should call `histCheck()` itself. `load()` resets the history. The Sounds
+  tab keeps its own audio undo, which takes Ctrl+Z first when a sound is open.
+- Saving and exporting call `gcAssets()`, which drops models no object uses. Sounds and images are always kept.
+- UI screens are drawn by `uiDraw` (engine.js) in the UI tab, its thumbnails, the stage (panels only, `panels()`)
+  and the game, so they always match. The game copies the scene's screens on load, so blocks never change `P`.
+  Buttons are hit by raycasting the mouse or a controller onto the screen's plane (`uiHit`).
+  On the stage a panel can be dragged (`panelGrab`; Shift moves it up or down), and a click opens it in the UI tab.
+  Undo skips snapshots while a stage or Model-view drag is in progress (`VDRAG`, `busy()` in `View`).
+- SVGs drawn in the SVG dialog keep their shapes as JSON in a `data-bvr` attribute, so they can be edited
+  again; other SVGs can only be replaced.
+- While a block is dragged, `ghost()` puts translucent copies (`_g`) into the target list and marks the
+  block it attaches to `.snapto`. `unghost()` must run before the drop, and undo skips snapshots meanwhile.
 - The model exporter (Model tab, Export…) writes the selected object's mesh, without its Scene-tab
   transform, as GLB, glTF, OBJ+MTL (zipped), STL (turned Z-up) or PLY. It lives in `editor.js`, not
   the runtime. glTF colours are written as linear sRGB, but `glbParse` reads them back with a 2.2 gamma,
   so a GLB re-imported into BlockVR can shift a colour by a few steps.
+- Physics (`physOf`, `physUsed`, `PhysWorld` in `engine.js`) follows Unity's Rigidbody. When any object
+  has a rigid body, `Game` builds a cannon.js world per scene: rigid bodies are dynamic, every other object
+  with a collider is a kinematic body that follows its blocks, and the head and background never collide.
+  Colliders are boxes or spheres fitted to the mesh's bounding box. A block that moves a rigid body
+  teleports it. cannon has no per-axis locks, so Freeze position/rotation are applied after each step,
+  and it multiplies the two materials' friction and bounciness, so the square roots are stored.
+  It steps at 120 Hz with contact relaxation 6: at 60 Hz or the default relaxation, landing objects
+  hop and "touching anything" flickers. Touching stays true for 6 steps after the last contact.
+  The Physics blocks act only on the object's own dynamic rigid body; otherwise they do nothing.
+- Preferences (`prefsUI`, `#bP`, Ctrl+,) are editor settings, not project data: `PREF` (defaults in `PREFD`) is
+  stored in `localStorage` as `brs-prefs`, and `prefApply()` sets `data-theme`/`data-motion` and the `nopulse`/
+  `noglow` classes on `<html>` and the grid on every `View`. Code reads `PREF.x` directly (ghost, bubble, keys1...).
+  The leave warning compares `snapP()` with `SAVED`, set by `histReset()` (so by `load()`) and by a finished save.
+- The Configure tab (`configUI`) is built from `cfgSec` sections, `<details>` elements whose open state
+  lives in `CFGO`. Add later settings as more sections.
 - Editing a sound replaces its bytes in `BIN` with WAV and sets `ext` to `wav`.
 - Browsers limit WebGL contexts. Reuse a renderer (the Add object previews share one) instead of creating one per item.
 
