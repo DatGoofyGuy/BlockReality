@@ -50,8 +50,29 @@ var t=u.tex&&texOf&&texOf(u.tex);return t?base({map:t}):base({vertexColors:true}
 function geoOf(m){var pos=[],col=[],uv=[],c=new THREE.Color(),wr=m.tex&&m.tm==='wrap',ts=+m.ts||1,n=m.tn||1,fu=m.tex&&!wr?m.f.map(function(f){return f[4]==null?null:atlasUV(+f[4],n)}):null,m0=m;m=smoothMesh(m,fu);var U=m===m0?fu:m.u,fi=0;m.f.forEach(function(f){c.set(f[3]);var ax=0;if(wr){var a=m.v[f[0]],b=m.v[f[1]],d=m.v[f[2]],nx=(b[1]-a[1])*(d[2]-a[2])-(b[2]-a[2])*(d[1]-a[1]),ny=(b[2]-a[2])*(d[0]-a[0])-(b[0]-a[0])*(d[2]-a[2]),nz=(b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0]);ax=Math.abs(nx)>=Math.abs(ny)&&Math.abs(nx)>=Math.abs(nz)?0:Math.abs(ny)>=Math.abs(nz)?1:2}var fq=U&&U[fi];fi++;
 for(var i=0;i<3;i++){var p=m.v[f[i]];pos.push(p[0],p[1],p[2]);col.push(c.r,c.g,c.b);if(wr)uv.push((ax===0?p[2]:p[0])*ts,(ax===1?-p[2]:p[1])*ts);else if(m0.tex)uv.push(fq?fq[i][0]:.999,fq?fq[i][1]:.999)}});var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));if(uv.length){g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.userData.tex=m0.tex}if(m.smooth){g.setAttribute('normal',new THREE.Float32BufferAttribute(smoothNormals(m.v,m.f),3));g.userData.smooth=1}else g.computeVertexNormals();return g}
 function place(g,o){g.position.fromArray(o.p);g.rotation.set(o.r[0]*D,o.r[1]*D,o.r[2]*D);g.scale.fromArray(o.s)}
-function makeObj(o,texOf){var g=new THREE.Group(),ge=o.imp?impGeo(o.imp):geoOf(o.m);g.add(new THREE.Mesh(ge,meshMat(ge,texOf)));g.userData.id=o.id;place(g,o);return g}
-function setupScene(sc,P){sc.background=new THREE.Color(P.sky);sc.add(new THREE.HemisphereLight(0xffffff,0x445566,.9));var d=new THREE.DirectionalLight(0xffffff,.8);d.position.set(5,10,4);sc.add(d)}
+function makeObj(o,texOf){var g=new THREE.Group(),ge=o.imp?impGeo(o.imp):geoOf(o.m);var ms=new THREE.Mesh(ge,meshMat(ge,texOf));ms.castShadow=ms.receiveShadow=true;g.add(ms);g.userData.id=o.id;place(g,o);return g}
+function setupScene(sc,P){sc.background=new THREE.Color(P.sky);var h=new THREE.HemisphereLight(0xffffff,0x445566,.9),d=new THREE.DirectionalLight(0xffffff,.8);sc.add(h,d);litEnv(h,d,P);return d}
+/* ---- 3D lighting (P.lit.on): off = the fixed, flat look; on = adjustable ambient light and sun, and light objects (o.lt) work ---- */
+function litOn(P){return !!(P.lit&&P.lit.on)}
+function litOf(P){var l=P.lit||{};return{amb:l.amb==null?40:+l.amb||0,ac:l.ac||'#ffffff'}}
+/* the sun is one object for the whole project, P.lit.o (id 'sun'): its rotation aims the light, its place does not matter */
+function litEnv(h,d,P){if(!litOn(P)){h.color.set(0xffffff);h.groundColor.set(0x445566);h.intensity=.9;d.color.set(0xffffff);d.intensity=.8;d.position.set(5,10,4);d.castShadow=false;return}
+var L=litOf(P),o=P.lit.o,S=ltOf(o);h.color.set(L.ac);h.groundColor.set(L.ac).multiplyScalar(.55);h.intensity=Math.max(0,L.amb)/100;d.color.set(S.c);d.castShadow=!!S.sh;ltShadow(d,25,100);sunAim(d,new THREE.Quaternion().setFromEuler(new THREE.Euler(o.r[0]*D,o.r[1]*D,o.r[2]*D)),S.i)}
+/* below the horizon the sun fades out, so turning it with blocks makes day and night */
+function sunAim(d,q,i){var v=new THREE.Vector3(0,0,1).applyQuaternion(q);d.position.copy(v).multiplyScalar(40);d.intensity=Math.max(0,+i||0)/100*Math.max(0,Math.min(1,1+v.y*10))}
+function ltShadow(l,r,far){var s=l.shadow,c=s.camera;s.mapSize.set(l.isPointLight?512:l.isSpotLight?1024:2048,l.isPointLight?512:l.isSpotLight?1024:2048);s.bias=-.0008;s.normalBias=.03;if(c.isOrthographicCamera){c.left=c.bottom=-r;c.right=c.top=r;c.near=.1;c.far=far;c.updateProjectionMatrix()}}
+/* shadow maps use up texture slots, so only the first 4 lights of a scene (the sun first) cast shadows */
+function litCap(root){var n=0;root.traverse(function(l){if(l.isLight&&l.castShadow&&++n>4)l.castShadow=false})}
+/* a light object: k point|spot|dir|sun, c colour, i brightness %, rg range (m), an cone angle, so edge softness 0..1, sh shadows, vis bulb seen in the game */
+function ltOf(o){var l=o.lt||{},r={k:'point',c:'#fff2d6',i:100,rg:8,an:60,so:.3,sh:0,vis:0};for(var k in l)r[k]=l[k];return r}
+function ltKey(k){return{'range':'rg','cone angle':'an','edge softness':'so'}[k]||'i'}
+/* spotlights and directional lights shine along the object's own -z, the way "move" goes */
+function makeLight(o,on,bulb){var g=new THREE.Group(),L=ltOf(o),l=null;g.userData.id=o.id;place(g,o);
+if(on){l=L.k==='spot'?new THREE.SpotLight():L.k==='dir'?new THREE.DirectionalLight():new THREE.PointLight();l.position.set(0,0,0);if(l.target){l.target.position.set(0,0,-1);g.add(l.target)}l.castShadow=!!L.sh;ltShadow(l,15,60);g.add(l);g.userData.lt=l}
+if(bulb){var b=new THREE.Mesh(new THREE.SphereGeometry(.12,16,12),new THREE.MeshBasicMaterial());g.add(b);g.userData.bulb=b}lightUp(g,L,0);return g}
+function lightUp(g,L,off){var l=g.userData.lt,b=g.userData.bulb;
+if(l){l.color.set(L.c);l.intensity=off?0:Math.max(0,+L.i||0)/100*(l.isDirectionalLight?1:2);if(!l.isDirectionalLight){l.distance=Math.max(.1,+L.rg||0);l.decay=2}if(l.isSpotLight){l.angle=Math.max(1,Math.min(170,+L.an||0))/2*D;l.penumbra=Math.max(0,Math.min(1,+L.so||0))}}
+if(b){b.material.color.set(L.c);b.visible=!off}}
 /* operators shared by the game and the editor's value bubbles: q(i) is arg i's value, b(i) its truth */
 function opVal(x,q,b){var a=x.a||[],tx=function(i){var v=q(i);return v==null?'':String(v)};switch(x.r){case'and':return b(0)&&b(1);case'or':return b(0)||b(1);case'not':return !b(0);case'gt':return cmp(q(0),'>',q(1));case'lt':return cmp(q(0),'<',q(1));case'eq':return cmp(q(0),'=',q(1));case'ge':return cmp(q(0),'>=',q(1));case'le':return cmp(q(0),'<=',q(1));case'ne':return cmp(q(0),'!=',q(1));case'compare':return cmp(q(0),{'≠':'!=','≥':'>=','≤':'<='}[a[1]]||a[1],q(2));
 case'join':return tx(0)+tx(1);case'letter':var li=Math.floor(+q(0)),ls=tx(1);return li>=1&&li<=ls.length?ls[li-1]:'';case'strlen':return tx(0).length;case'contains':return tx(0).toLowerCase().indexOf(tx(1).toLowerCase())>=0;
@@ -75,7 +96,7 @@ var dyn=c.rb&&!c.kin,b=new C.Body({mass:dyn?Math.max(.001,+c.mass||1):0,type:dyn
 b.material=new C.Material();b.material.friction=Math.sqrt(Math.max(0,Math.min(1,+c.fric||0)));b.material.restitution=Math.sqrt(Math.max(0,Math.min(1,+c.bounce||0)));
 b.addShape(c.col==='sphere'?new C.Sphere(Math.max(he[0],he[1],he[2])):new C.Box(new C.Vec3(he[0],he[1],he[2])),new C.Vec3(ce[0],ce[1],ce[2]));
 b.position.set(v.x,v.y,v.z);b.quaternion.set(q.x,q.y,q.z,q.w);b.allowSleep=false;W.addBody(b);it.dyn=dyn;it.at=v.toArray();it.aq=q.toArray();it.fix=v.toArray();return b}
-function add(ob){if(ob.isHead||!ob.o.p)return;var c=physOf(ob.o);if(c.col==='none')return;var it={ob:ob,c:c};it.b=build(it);if(it.b)L.push(it)}
+function add(ob){if(ob.isHead||!ob.o.p||ob.o.lt)return;var c=physOf(ob.o);if(c.col==='none')return;var it={ob:ob,c:c};it.b=build(it);if(it.b)L.push(it)}
 function clear(){L.forEach(function(it){W.removeBody(it.b)});L=[];acc=0}
 function step(dt){L=L.filter(function(it){if(it.ob.dead){W.removeBody(it.b);return false}return true});
 L.forEach(function(it){var b=it.b,g=it.ob.g;b.collisionResponse=g.visible;wt(g);
@@ -107,7 +128,7 @@ function imgMime(ext){ext=String(ext).toLowerCase();return ext==='svg'?'image/sv
 function Game(P,el,assets){
 var R=new THREE.WebGLRenderer({antialias:true});R.xr.enabled=true;R.setPixelRatio(Math.min(devicePixelRatio,2));el.appendChild(R.domElement);var cv=R.domElement;cv.style.cssText='width:100%;height:100%;display:block;touch-action:none';
 if(getComputedStyle(el).position==='static')el.style.position='relative';
-var sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(70,1,.05,200),rig=new THREE.Group();cam.position.y=1.6;rig.add(cam);sc.add(rig);setupScene(sc,P);
+var sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(70,1,.05,200),rig=new THREE.Group();cam.position.y=1.6;rig.add(cam);sc.add(rig);var sunL=setupScene(sc,P),lit=litOn(P),sunO=null;R.shadowMap.enabled=lit;R.shadowMap.type=THREE.PCFSoftShadowMap;
 var HATS={start:1,boot:1,whenb:1,recv:1,whenui:1},DT=0,FRN=0,tm=0,say={t:"",u:0},V={},O={},T=[],ck=new THREE.Clock(),rt0=performance.now(),K={},wp=new THREE.Vector3(),yaw=0,pit=0,dn=null,ac;
 function fmt(s){return String(s).replace(/\{([^{}]+)\}/g,function(m,k){return V[k]==null?0:V[k]})}
 var hc=document.createElement('canvas');hc.width=512;hc.height=256;var hx=hc.getContext('2d'),ht=new THREE.CanvasTexture(hc),hud=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.6),new THREE.MeshBasicMaterial({map:ht,transparent:true,depthTest:false})),hs=null;hud.position.z=-1;hud.renderOrder=99;cam.add(hud);
@@ -127,7 +148,7 @@ function beep(f,d){try{actx();var o=ac.createOscillator(),g=ac.createGain();o.fr
 /* objects named in blocks: '_self' is the object running the block; positions are in the world (the head is the camera) */
 function tgt(id,ob){return id==='_self'?ob:O[id]||null}
 /* touching: the objects' world-space boxes overlap (or meet); the head is a 25 cm box around the camera, hidden or deleted objects touch nothing */
-function boxOf(ob){if(ob.dead||ob.o.id===P.engine.bg)return null;if(ob.isHead)return new THREE.Box3().setFromCenterAndSize(cam.getWorldPosition(new THREE.Vector3()),new THREE.Vector3(.25,.25,.25));if(!ob.g.visible)return null;var b=new THREE.Box3().setFromObject(ob.g);return b.isEmpty()?null:b}
+function boxOf(ob){if(ob.dead||ob.o.id===P.engine.bg)return null;if(ob.isHead)return new THREE.Box3().setFromCenterAndSize(cam.getWorldPosition(new THREE.Vector3()),new THREE.Vector3(.25,.25,.25));if(!ob.g.visible||ob.off)return null;var b=new THREE.Box3().setFromObject(ob.g);return b.isEmpty()?null:b}
 function touchOb(A,B){var a=boxOf(A),b=boxOf(B);return !!(a&&b&&a.intersectsBox(b))}
 function wpos(ob,v){return ob.isHead?cam.getWorldPosition(v):ob.g.getWorldPosition(v)}
 function propOf(ob,k){if(k==='size')return ob.sz;if(/effect$/.test(k))return fxOf(ob)[k.split(' ')[0]];var ax='xyz'.indexOf(k[0]);if(/position/.test(k))return wpos(ob,new THREE.Vector3()).getComponent(ax);var e=new THREE.Euler();if(ob.isHead)e.setFromQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()),'YXZ');else e.copy(ob.g.rotation);return Math.round([e.x,e.y,e.z][ax]/D*1e4)/1e4}
@@ -162,8 +183,11 @@ case'turn':ob.g.rotation.y+=n(0)*D;break;case'rot':ob.g.rotation[a[0]]+=n(1)*D;b
 case'face':cam.getWorldPosition(wp);ob.g.rotation.y=Math.atan2(p.x-wp.x,p.z-wp.z);break;
 case'glide':var d=n(3)||.01,t0=0,s0=p.clone(),e0=new THREE.Vector3(n(0),n(1),n(2));while(t0<d){t0+=DT;p.lerpVectors(s0,e0,Math.min(1,t0/d));yield 0}break;
 case'size':ob.sz=n(0);szUp(ob);break;case'chsize':ob.sz+=n(0);szUp(ob);break;
-case'show':if(ob.pnl)ob.o.vis=1;else ob.g.visible=true;break;case'hide':if(ob.pnl)ob.o.vis=0;else ob.g.visible=false;break;
+case'show':if(ob.lt){ob.off=0;lightUp(ob.g,ob.lt,0)}else if(ob.pnl)ob.o.vis=1;else ob.g.visible=true;break;case'hide':if(ob.lt){ob.off=1;lightUp(ob.g,ob.lt,1)}else if(ob.pnl)ob.o.vis=0;else ob.g.visible=false;break;
 case'say':say.t=String(g(0));say.u=n(1)||2;break;case'fx':fxSet(ob,a[0]||'color',n(1));break;case'chfx':fxSet(ob,a[0]||'color',(fxOf(ob)[a[0]||'color']||0)+n(1));break;case'clrfx':ob.fx=null;fxUp(ob);break;
+/* lights: these act on the light the blocks are in; anything else ignores them. Hidden lights keep their settings (intensity 0, so shaders are not rebuilt) */
+case'ltset':case'ltchg':if(ob.lt){var lk=ltKey(a[0]),lm=lk==='so'?.01:1,lv=n(1)*lm+(b.t==='ltchg'?+ob.lt[lk]||0:0);ob.lt[lk]=lk==='so'?Math.max(0,Math.min(1,lv)):lk==='an'?Math.max(1,Math.min(170,lv)):Math.max(0,lv);lightUp(ob.g,ob.lt,ob.off)}break;
+case'ltcol':if(ob.lt){ob.lt.c=String(g(0));lightUp(ob.g,ob.lt,ob.off)}break;
 case'wait':yield n(0)||.01;break;case'resettm':rt0=performance.now();break;
 case'uishow':case'uihide':var us=scrOf(a[0]);if(us)us.S.vis=b.t==='uishow'?1:0;break;
 case'elshow':case'elhide':var ue=elOf(a[0]);if(ue)ue.hid=b.t==='elhide'?1:0;break;
@@ -186,7 +210,7 @@ case'change':V[a[0]]=(+V[a[0]]||0)+n(1);break;
 case'bcast':bcast(g(0));break;
 case'beep':beep(n(0)||440);break;case'sfx':sfx(a[0]);break;
 case'scene':goto=a[0];return;
-case'snd':playSnd(a[0]);break;case'snduntil':var sr=playSnd(a[0]);while(!sr.done)yield 0;break;case'stopsnd':stopSnds();break;
+case'snd':playSnd(a[0],ob);break;case'snduntil':var sr=playSnd(a[0],ob);while(!sr.done)yield 0;break;case'stopsnd':stopSnds();break;
 case'laser':var lon=String(g(1))!=='off';if(a[0]!=='right')LZ.left=lon;if(a[0]!=='left')LZ.right=lon;break;case'stopall':T.length=0;return;
 case'del':if(ob.pnl)ob.o.vis=0;ob.g.visible=false;ob.dead=1;return}}}
 function spawn(ob,s){T.push({g:run(s.b,ob),w:0,ob:ob,boot:s.h==='boot'})}
@@ -205,16 +229,24 @@ var TX={};function texOf(id){if(TX[id]!==undefined)return TX[id];var a=(P.assets
 (P.assets||[]).forEach(function(a){if(a.kind==='model'&&SA[a.id]&&!MODELS[a.id]){try{MODELS[a.id]=parseModel(a.ext,SA[a.id])}catch(e){}}});
 function actx(){ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac}
 function dec(id){return DB[id]||(DB[id]=actx().decodeAudioData(SA[id].slice(0)))}
-function playSnd(id){var r={done:false};if(!SA[id]){r.done=true;return r}dec(id).then(function(b){var c=actx(),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.onended=function(){r.done=true};s.start();SRC.push(s)},function(){r.done=true});return r}
-function stopSnds(){SRC.forEach(function(s){try{s.stop()}catch(e){}});SRC=[]}
+/* a sound asset with d3.on plays from an object (d3.o, '_self' = the one running the block), fading to silence at d3.far metres. If that object is not in this scene it plays normally */
+function playSnd(id,ob){var r={done:false},as=(P.assets||[]).find(function(x){return x.id===id}),d=as&&as.d3,at=d&&d.on?tgt(d.o||'_self',ob):null;if(!SA[id]){r.done=true;return r}dec(id).then(function(b){var c=actx(),s=c.createBufferSource(),p=null;s.buffer=b;
+if(at){p=c.createPanner();p.channelCount=1;p.channelCountMode='explicit';p.panningModel='HRTF';p.distanceModel='linear';p.refDistance=1;p.maxDistance=Math.max(2,+d.far||20);p.rolloffFactor=1;S3.push({s:s,p:p,ob:at});ears();s.connect(p);p.connect(c.destination)}else s.connect(c.destination);
+s.onended=function(){r.done=true;SRC=SRC.filter(function(x){return x!==s});S3=S3.filter(function(x){return x.s!==s})};s.start();SRC.push(s)},function(){r.done=true});return r}
+/* every frame: the listener follows the player's head, and each 3D sound its object */
+var S3=[];function ears(){if(!S3.length)return;var L=ac.listener,v=cam.getWorldPosition(new THREE.Vector3()),q=cam.getWorldQuaternion(new THREE.Quaternion()),f=new THREE.Vector3(0,0,-1).applyQuaternion(q),u=new THREE.Vector3(0,1,0).applyQuaternion(q);
+if(L.positionX){L.positionX.value=v.x;L.positionY.value=v.y;L.positionZ.value=v.z;L.forwardX.value=f.x;L.forwardY.value=f.y;L.forwardZ.value=f.z;L.upX.value=u.x;L.upY.value=u.y;L.upZ.value=u.z}else{L.setPosition(v.x,v.y,v.z);L.setOrientation(f.x,f.y,f.z,u.x,u.y,u.z)}
+S3.forEach(function(x){wpos(x.ob,v);x.p.positionX.value=v.x;x.p.positionY.value=v.y;x.p.positionZ.value=v.z})}
+function stopSnds(){SRC.forEach(function(s){try{s.stop()}catch(e){}});SRC=[];S3=[]}
 var E=P.engine,HA={left:new THREE.Group(),right:new THREE.Group()},OB=[],EO=[],SO=[],goto=null,PW=window.CANNON&&physUsed(P)?PhysWorld(P):null;
 function anchor(){HA.left.position.set(-.3,-.3,-.6);HA.right.position.set(.3,-.3,-.6);cam.add(HA.left);cam.add(HA.right)}
 anchor();var gl=makeObj(E.lhand,texOf),gr=makeObj(E.rhand,texOf);HA.left.add(gl);HA.right.add(gr);place(rig,E.head);rig.scale.set(1,1,1);
 EO=[mkOb(E.head,rig,1),mkOb(E.lhand,gl),mkOb(E.rhand,gr),mkOb(E.bg,new THREE.Group())];
+if(lit){var sg=makeLight(P.lit.o,0,0);sg.userData.lt=sunL;sc.add(sg);sunO=mkOb(P.lit.o,sg);sunO.lt=ltOf(P.lit.o);EO.push(sunO)}
 var SKT={},skyN=0;function skyUp(S){var b=skyOf(P,S),k=++skyN,a=b.img&&(P.assets||[]).find(function(x){return x.id===b.img});sc.background=new THREE.Color(b.c);if(!a||!SA[a.id])return;if(SKT[a.id]){sc.background=SKT[a.id];return}skyTex(SA[a.id],imgMime(a.ext),function(t){if(!t)return;SKT[a.id]=t;if(k===skyN)sc.background=t})}
-function loadScene(id){var S=P.scenes.find(function(s){return s.id===id})||P.scenes[0];skyUp(S);SO.forEach(function(ob){sc.remove(ob.g)});uiLoad(S);upr=null;
+function loadScene(id){var S=P.scenes.find(function(s){return s.id===id})||P.scenes[0];skyUp(S);SO.forEach(function(ob){sc.remove(ob.g);var l=ob.g.userData.lt;if(l&&l.shadow.map)l.shadow.map.dispose()});uiLoad(S);upr=null;
 T=T.filter(function(t){return t.boot&&EO.indexOf(t.ob)>=0});
-SO=S.objects.map(function(o){var g=makeObj(o,texOf);sc.add(g);return mkOb(o,g)});
+SO=S.objects.map(function(o){var g=o.lt?makeLight(o,lit,lit&&o.lt.vis):makeObj(o,texOf);sc.add(g);var ob=mkOb(o,g);if(o.lt)ob.lt=ltOf(o);return ob});litCap(sc);
 /* panels run their own blocks: the panel's mesh is what they move, turn and resize */
 var PO=US.filter(function(u){return u.S.mode==='panel'}).map(function(u){var ob=mkOb(u.S,u.mesh);ob.pnl=1;return ob});O={};OB=EO.concat(SO,PO);OB.forEach(function(ob){O[ob.o.id]=ob;ob.st={}});
 if(PW){PW.clear();EO.concat(SO).forEach(PW.add)}
@@ -242,5 +274,6 @@ OB.forEach(function(ob){if(ob.dead)return;ob.sx.forEach(function(sr,i){if(sr.h==
 T.slice().forEach(function(t){if(t.w>0){t.w-=dt;return}var r=t.g.next();if(r.done){var ix=T.indexOf(t);if(ix>=0)T.splice(ix,1)}else if(r.value>0)t.w=r.value});
 if(PW)PW.step(dt);
 if(goto){var g0=goto;goto=null;loadScene(g0)}
-laserUp();drawUI();drawHud();R.render(sc,cam)});
+if(sunO)sunAim(sunL,sunO.g.quaternion,sunO.off||sunO.dead?0:sunO.lt.i);
+ears();laserUp();drawUI();drawHud();R.render(sc,cam)});
 return{phys:function(){return PW},lasers:function(){laserUp();return CT.map(function(c){return c.userData.laser.visible})},peek:function(x,id){var ob=O[id];return ob?val(x,ob):undefined},stop:function(){stopSnds();Object.keys(IM).forEach(function(k){IM[k]&&URL.revokeObjectURL(IM[k].src)});try{ac&&ac.close()}catch(e){}R.setAnimationLoop(null);removeEventListener('keydown',kd);removeEventListener('keyup',ku);ro.disconnect();R.dispose();el.innerHTML=''}}}

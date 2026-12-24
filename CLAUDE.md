@@ -64,13 +64,14 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
 ## Project format (ver 7)
 
     { ver: 7, name, sky,                      // sky: background colour
-      assets: [{id, kind: 'sound'|'model'|'image', name, ext}],   // image ext: png, jpg or svg
+      assets: [{id, kind: 'sound'|'model'|'image', name, ext, d3?}],   // image ext: png, jpg or svg; d3: 3D sound
       vars:   ['score', ...],                 // names only; every variable starts at 0
       engine: {head, lhand, rhand, bg},       // fixed ids; bg has no p/r/s/m
       scenes: [{id, name, objects: [object], ui: [screen], bg?}],   // bg {c, img?}: the scene's own sky
       start, cur,                             // scene ids: game start, open in the editor
       phys?,                                  // {g}: world gravity, default 9.81
       vr?,                                    // {laser:0}: laser pointers start off (Project settings)
+      lit?,                                   // 3D lighting: {on, amb, ac, o: sun object}; absent = off
       skyimg? }                               // image asset id: a 360° equirectangular skybox
 
 - Object: `{id, name, p, r, s, m, stacks, loose?, phys?}`. `phys` holds only the physics settings the
@@ -81,6 +82,8 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
 - Stack: `{x, y, b: [block]}`. Block: `{t, a: [args], k?, k2?}`, where `k` is the body and `k2` the else branch.
 - Reporter (sits in an arg): `{r, a}`, e.g. `{r:'var', a:['score']}`. An empty boolean slot is `null`.
   `loose` holds reporters lying on the workspace: `{x, y, r: reporter}`.
+- A light is an object with `lt: {k: 'point'|'spot'|'sun', c, i, rg, an, so, sh, vis}` instead of `m`/`imp`; only changed
+  values are stored, `ltOf(o)` adds the defaults (brightness `i` in %, range `rg` in m, full cone angle `an`, softness `so` 0..1).
 - UI screen (each scene has its own, shown in the UI tab like Scratch costumes):
   `{id, name, mode: 'hud'|'panel', vis, w, h, els, p?, ry?, pw?}`. A HUD sits 1 m in front of the camera
   (512 px = 1.2 m); a panel stands in the world at `p`, turned `ry` degrees, `pw` metres wide. `vis` 0 hides it at start.
@@ -200,6 +203,22 @@ plus the project JSON and the assets as base64. So:
   physics; the head is a 25 cm box at the camera, hidden or deleted objects touch nothing. `@objt` lists scene objects first. Face buttons (`facebtn`, `faceBtn`) read the WebXR gamepad (xr-standard: 4/5 are A/B or X/Y, 3 the stick).
 - Graphic effects (`fx`, `chfx`, `clrfx`; `fxOf`/`fxSet`/`fxUp` in `Game`) live on the game object (`ob.fx`), never in `P`.
   `fxUp` recolours vertex colours from a saved copy (`userData.c0`) and sets material opacity; the head has no effects.
+- 3D lighting (`P.lit.on`, Project settings, `litSec`) is off by default, and then the look must stay exactly the old fixed one
+  (`litEnv`). While it is off lights cannot be added, duplicated or pasted (`addLight`, `clipPut`, the disabled cards), and
+  placed ones stay but are dark. `makeLight`/`lightUp` (engine.js) build and update a light for the stage and the game; it
+  shines along its own -z. `ltEd`/`ltWire` refresh the stage's bulb and guide lines. Code that uses `o.m` must allow for lights.
+  Hiding a light sets its intensity to 0 (`ob.off`), because changing the number of lights rebuilds every shader.
+  `litCap` lets only 4 lights per scene cast shadows, or shaders run out of texture slots. In `Game`, the `ltset`/`ltchg`/`ltcol`
+  blocks change the copy `ob.lt`. Lights never join the physics world.
+- The sun is one object for the whole project, `P.lit.o` (id `sun`, `sunO()` in the editor), listed first in every scene's Scene tab.
+  `sunFix` makes it when lighting is first turned on (and upgrades early projects that kept sun fields in `P.lit`); turning lighting
+  off only hides it. It cannot be deleted, copied or duplicated. Its rotation aims the light (`sunRot`/`sunAng` convert to height and
+  direction), its place does not matter, and `sunAim` fades it out below the horizon. In `Game` it is in `EO`, so its scripts go on
+  across scenes. It is not in `P.objects`: code that looks an object up by id must also check `sunO()`. `k: 'dir'` lights still work
+  but can no longer be added.
+- Add object (`addObjectUI(tab)`, tabs `obj`/`lt`/`imp`). The Import tab (`importUI`) parses the file with `modelRead`, shows it with
+  the shared `PV` renderer (`pvSize` switches its size) and keeps it in `MODELS._imp`; the project changes only when Import is pressed.
+  `parseModel` always scales a model so its longest side is 1 m.
 - Sliders are styled in `styles.css` (not the vertical EQ ones). `rngFill` sets `--v`, the filled part of the track, on
   input and whenever a slider is added to the page, so code that sets a slider's value without an event should call it.
 - Dropdowns are styled in `styles.css` too: a chevron drawn with gradients in `currentColor` (a rule that sets the
@@ -230,11 +249,17 @@ plus the project JSON and the assets as base64. So:
   starting scene, its own sky (`sceneSecs`, `skySec(S)`). Project: sky, world physics, VR. Add later settings as more sections.
 - Skies: `skyOf(P, scene)` picks the scene's `bg` or the project's `sky`/`skyimg`. `skyTex` builds the panorama only after the
   image loads (three.js converts it to a cube map once). The game sets it in `loadScene` (`skyUp`), the stage in `edSky()`.
+- Lists are reordered by dragging: wrap an entry in `dragIt(el, group, item, () => array, done)`. Objects, panels, scenes, UI screens, a screen's
+  elements (`ulayers`, the row under the UI canvas; the order is the drawing order) and sounds use it; the sun and engine objects stay
+  put. The array order changes on drop only, and the click that ends a drag is swallowed. Give new lists this too.
 - Right-click menus: `ctxMenu(e, [[label, icon, action, disabled, danger], '-', ...])`, closed by `ctxClose()`. The shortcut
   handler ignores keys while a `.ctx` menu is open. Blocks, workspace, reporters, object and scene tiles, sounds, UI
   screens and UI elements have one; give new lists one too.
 - Movement: "move" and "slide" in the same frame on one object add up to no more than the larger of the two (`stepMv`,
   frame counter `FRN`), so going diagonally is not faster. The stage fly does the same.
+- 3D sounds: a sound asset may carry `d3 {on, o, far}` (`snd3UI` in `sounds.js`). `playSnd(id, ob)` then plays it through a panner at object `o`
+  (`_self` = the object running the block), silent beyond `far` metres; `ears()` moves the listener and the panners every frame. If `o`
+  is not in the running scene the sound plays flat. The Sounds tab always previews flat.
 - Editing a sound replaces its bytes in `BIN` with WAV and sets `ext` to `wav`.
 - Browsers limit WebGL contexts. Reuse a renderer (the Add object previews share one) instead of creating one per item.
 
