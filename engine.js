@@ -179,7 +179,7 @@ case'fwd':case'side':stepMv(ob,b.t==='fwd'?n(0):0,b.t==='side'?n(0):0);break;
 case'move':p.x+=n(0);p.y+=n(1);p.z+=n(2);break;
 case'setpos':p.set(n(0),n(1),n(2));break;
 case'setax':p[a[0]]=n(1);break;case'chax':p[a[0]]+=n(1);break;
-case'turn':ob.g.rotation.y+=n(0)*D;break;case'rot':ob.g.rotation[a[0]]+=n(1)*D;break;
+case'turn':ob.g.rotation.y+=n(0)*D;break;case'rot':ob.g.rotation[a[0]]+=n(1)*D;break;case'setrot':ob.g.rotation[a[0]]=n(1)*D;break;
 case'face':cam.getWorldPosition(wp);ob.g.rotation.y=Math.atan2(p.x-wp.x,p.z-wp.z);break;
 case'glide':var d=n(3)||.01,t0=0,s0=p.clone(),e0=new THREE.Vector3(n(0),n(1),n(2));while(t0<d){t0+=DT;p.lerpVectors(s0,e0,Math.min(1,t0/d));yield 0}break;
 case'size':ob.sz=n(0);szUp(ob);break;case'chsize':ob.sz+=n(0);szUp(ob);break;
