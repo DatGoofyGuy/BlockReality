@@ -72,6 +72,7 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
       phys?,                                  // {g}: world gravity, default 9.81
       vr?,                                    // {laser:0}: laser pointers start off (Project settings)
       lit?,                                   // 3D lighting: {on, amb, ac, o: sun object}; absent = off
+      pkg?,                                   // Package project options, only changed values (`pkgOf()` adds `PKGD`)
       skyimg? }                               // image asset id: a 360° equirectangular skybox
 
 - Object: `{id, name, p, r, s, m, stacks, loose?, phys?}`. `phys` holds only the physics settings the
@@ -129,6 +130,13 @@ plus the project JSON and the assets as base64. So:
 - `D` and `MODELS` are the only top-level variables, and `RT()` declares them by hand. Prefer keeping
   new state inside `Game`.
 - Play runs the same `Game` with `cl(P)` and `BIN` (raw buffers); exports pass base64 strings. `Game` handles both.
+- `#bE` opens `packageUI()`. `exportHTML(x)` stays synchronous and reads `pkgOf()`; what must be fetched or drawn first (library
+  source for "Works offline", the icon) is passed in `x` by `pkgHTML()`. With no options set the page must stay as it was.
+  The page nests `#g` (the game) in `#w`, which the aspect ratio lock sizes with CSS; the page options never touch `Game`.
+- Windows app (experimental, `pkgWin`): unpacks the official Electron zip with JSZip, renames `electron.exe` and adds `resources/app`
+  (`package.json`, `main.js` from `elecMain`, `index.html`, `icon.png`). Unchanged entries keep their compressed data, so it is fast.
+  GitHub blocks cross-origin downloads, so the zip comes from the npmmirror.com CDN and **must** pass the SHA-256 in `ELEC`, copied from
+  the release's `SHASUMS256.txt`; never skip that check. Change `v` and `sha` together. The exe icon cannot be changed yet.
 - Always test an actual exported file after touching `engine.js`.
 
 ### Adding a block
@@ -158,7 +166,8 @@ plus the project JSON and the assets as base64. So:
 - **The single-file build must keep working**: `build.py` -> `dist/blockvr-single.html`.
 - **`saveFile()` must keep both paths**: `claude.use('downloads')` (including the retry as `.zip` when an
   extension is rejected) when hosted as a Claude artifact, and the plain `<a download>` fallback elsewhere.
-  Send every download through it.
+  Send every download through it. On Windows, when the editor is a local file, the plain path starts in a sandboxed frame (`dlFrame`):
+  otherwise the download can be marked `HostUrl=file:///`, Zone 4, and Explorer refuses to unzip it.
 - No accounts, cloud storage, telemetry or public sharing.
 
 ## Things to watch for
