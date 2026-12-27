@@ -169,6 +169,11 @@ function sfx(k){({coin:[880,1320],jump:[330,660],hit:[160,110],laser:[1200,300]}
 function szUp(ob){if(ob.isHead)return;var k=ob.sz/100,s=ob.o.s||[1,1,1];ob.g.scale.set(s[0]*k,s[1]*k,s[2]*k)}
 /* move and slide in the same frame add up to no more than the larger of the two, so going diagonally is not faster */
 function stepMv(ob,f,s){if(ob.mvT!==FRN){ob.mvT=FRN;ob.mvF=ob.mvS=ob.mvX=ob.mvZ=0}ob.mvF+=f;ob.mvS+=s;var F=ob.mvF,S=ob.mvS,k=F&&S?Math.max(Math.abs(F),Math.abs(S))/Math.hypot(F,S):1,y=yw(ob),dx=(-Math.sin(y)*F+Math.cos(y)*S)*k,dz=(-Math.cos(y)*F-Math.sin(y)*S)*k,p=ob.g.position;p.x+=dx-ob.mvX;p.z+=dz-ob.mvZ;ob.mvX=dx;ob.mvZ=dz}
+/* "set position/rotation/both to object". The player's feet go to the place and only their heading turns, so the view never tips over; hands are set relative to their controller */
+function setTo(ob,T,k){if(!T||T===ob||T.dead)return;var g=ob.g,par=g.parent,v=wpos(T,new THREE.Vector3()),q=(T.isHead?cam:T.g).getWorldQuaternion(new THREE.Quaternion());
+if(k!=='position'){if(ob.isHead)g.rotation.y+=new THREE.Euler().setFromQuaternion(q,'YXZ').y-camYaw();else if(!T.isHead&&T.g.parent===par)g.rotation.copy(T.g.rotation);
+else{if(par)q.premultiply(par.getWorldQuaternion(new THREE.Quaternion()).invert());var e=new THREE.Euler().setFromQuaternion(q),f=function(x){return x>0?x-Math.PI:x+Math.PI},x=f(e.x),z=f(e.z);if(Math.abs(x)+Math.abs(z)<Math.abs(e.x)+Math.abs(e.z))e.set(x,Math.PI-e.y,z);g.rotation.copy(e)}}
+if(k!=='rotation'){if(ob.isHead){var c=cam.getWorldPosition(new THREE.Vector3());g.position.set(g.position.x+v.x-c.x,v.y,g.position.z+v.z-c.z)}else g.position.copy(par?par.worldToLocal(v):v)}}
 function camYaw(){return new THREE.Euler().setFromQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()),'YXZ').y}
 function yw(ob){return ob.isHead?camYaw():ob.g.rotation.y}
 function stick(hd,ax){var s=R.xr.getSession&&R.xr.getSession(),v=0;if(s)s.inputSources.forEach(function(i){if(i.handedness===hd&&i.gamepad&&i.gamepad.axes.length>3)v=i.gamepad.axes[ax==='x'?2:3]});return v}
@@ -179,7 +184,7 @@ case'fwd':case'side':stepMv(ob,b.t==='fwd'?n(0):0,b.t==='side'?n(0):0);break;
 case'move':p.x+=n(0);p.y+=n(1);p.z+=n(2);break;
 case'setpos':p.set(n(0),n(1),n(2));break;
 case'setax':p[a[0]]=n(1);break;case'chax':p[a[0]]+=n(1);break;
-case'turn':ob.g.rotation.y+=n(0)*D;break;case'rot':ob.g.rotation[a[0]]+=n(1)*D;break;case'setrot':ob.g.rotation[a[0]]=n(1)*D;break;
+case'turn':ob.g.rotation.y+=n(0)*D;break;case'rot':ob.g.rotation[a[0]]+=n(1)*D;break;case'setto':setTo(ob,tgt(g(1),ob),a[0]);break;case'setrot':ob.g.rotation[a[0]]=n(1)*D;break;
 case'face':cam.getWorldPosition(wp);ob.g.rotation.y=Math.atan2(p.x-wp.x,p.z-wp.z);break;
 case'glide':var d=n(3)||.01,t0=0,s0=p.clone(),e0=new THREE.Vector3(n(0),n(1),n(2));while(t0<d){t0+=DT;p.lerpVectors(s0,e0,Math.min(1,t0/d));yield 0}break;
 case'size':ob.sz=n(0);szUp(ob);break;case'chsize':ob.sz+=n(0);szUp(ob);break;

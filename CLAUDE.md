@@ -206,7 +206,7 @@ plus the project JSON and the assets as base64. So:
   texture is a PNG image asset; `texOwn` copies it before painting if another object shares it. Every mesh helper that
   rebuilds faces must keep `f[4]` and call `slotFill`. Imported GLB textures come through `glbParse` (`uv`, `grp`, `imgs`).
 - The `laser` block and `P.vr.laser` toggle the controller laser pointers (`laserUp` in `Game`).
-- Blocks that name an object (`dist2`, `prop`) use the `@obj`/`@obj2` dropdowns (`objDD`): `_self` (the object running
+- Blocks that name an object (`dist2`, `prop`, `setto`) use the `@obj`/`@obj2` dropdowns (`objDD`): `_self` (the object running
   the block), `head`, `lhand`, `rhand`, scene object ids and panel ids. `tgt()` in `Game` resolves them; `dupScene` remaps ids
   inside the copied scene's blocks. `touchobj` (`touchOb`, `boxOf`) compares world-space bounding boxes, so it works without
   physics; the head is a 25 cm box at the camera, hidden or deleted objects touch nothing. `@objt` lists scene objects first. Face buttons (`facebtn`, `faceBtn`) read the WebXR gamepad (xr-standard: 4/5 are A/B or X/Y, 3 the stick).
