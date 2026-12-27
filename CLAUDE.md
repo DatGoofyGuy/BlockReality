@@ -71,6 +71,7 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
       start, cur,                             // scene ids: game start, open in the editor
       phys?,                                  // {g}: world gravity, default 9.81
       vr?,                                    // {laser:0}: laser pointers start off (Project settings)
+      cl?,                                    // clone limit: {inf:1} = none, {max:n}; absent = 300
       lit?,                                   // 3D lighting: {on, amb, ac, o: sun object}; absent = off
       pkg?,                                   // Package project options, only changed values (`pkgOf()` adds `PKGD`)
       skyimg? }                               // image asset id: a 360° equirectangular skybox
@@ -205,6 +206,9 @@ plus the project JSON and the assets as base64. So:
   and texture painting (`mtool` brush/fill, `PCV` 1024 px canvases, `ETX` editor textures, `PUN` stroke undo). A painted
   texture is a PNG image asset; `texOwn` copies it before painting if another object shares it. Every mesh helper that
   rebuilds faces must keep `f[4]` and call `slotFill`. Imported GLB textures come through `glbParse` (`uv`, `grp`, `imgs`).
+- A model's separate parts are its shapes (`shOf`, `shList` in `editor.js`), listed left of the Model view: `m.sh` = `[{id, n}]` and `m.vg` (shape id per point) are
+  stored only after a shape is added, renamed, copied or reordered; before that the list comes from which points faces join. New points get their shape
+  from their neighbours (`shOf`), but code that removes points must go through `vkeep`, or `m.vg` gets out of step. The runtime ignores both fields.
 - The `laser` block and `P.vr.laser` toggle the controller laser pointers (`laserUp` in `Game`).
 - Blocks that name an object (`dist2`, `prop`, `setto`) use the `@obj`/`@obj2` dropdowns (`objDD`): `_self` (the object running
   the block), `head`, `lhand`, `rhand`, scene object ids and panel ids. `tgt()` in `Game` resolves them; `dupScene` remaps ids
@@ -212,6 +216,9 @@ plus the project JSON and the assets as base64. So:
   physics; the head is a 25 cm box at the camera, hidden or deleted objects touch nothing. `@objt` lists scene objects first. Face buttons (`facebtn`, `faceBtn`) read the WebXR gamepad (xr-standard: 4/5 are A/B or X/Y, 3 the stick).
 - Graphic effects (`fx`, `chfx`, `clrfx`; `fxOf`/`fxSet`/`fxUp` in `Game`) live on the game object (`ob.fx`), never in `P`.
   `fxUp` recolours vertex colours from a saved copy (`userData.c0`) and sets material opacity; the head has no effects.
+- Clones (`cstart`, `clone`, `delclone`; `mkClone`/`rmClone` in `Game`) work as in Scratch. A clone is another entry in `OB` with `cln` and the same `o` as its
+  original, so `O[id]` and `tgt()` always mean the original; only "touching" (`insts`) also counts clones. Lights, panels and engine objects cannot be cloned.
+  Clones share geometry and material (`userData.shr`), so code that changes either must call `ownMesh(ob)` first, as `fxUp` does.
 - 3D lighting (`P.lit.on`, Project settings, `litSec`) is off by default, and then the look must stay exactly the old fixed one
   (`litEnv`). While it is off lights cannot be added, duplicated or pasted (`addLight`, `clipPut`, the disabled cards), and
   placed ones stay but are dark. `makeLight`/`lightUp` (engine.js) build and update a light for the stage and the game; it

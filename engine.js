@@ -129,7 +129,7 @@ function Game(P,el,assets){
 var R=new THREE.WebGLRenderer({antialias:true});R.xr.enabled=true;R.setPixelRatio(Math.min(devicePixelRatio,2));el.appendChild(R.domElement);var cv=R.domElement;cv.style.cssText='width:100%;height:100%;display:block;touch-action:none';
 if(getComputedStyle(el).position==='static')el.style.position='relative';
 var sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(70,1,.05,200),rig=new THREE.Group();cam.position.y=1.6;rig.add(cam);sc.add(rig);var sunL=setupScene(sc,P),lit=litOn(P),sunO=null;R.shadowMap.enabled=lit;R.shadowMap.type=THREE.PCFSoftShadowMap;
-var HATS={start:1,boot:1,whenb:1,recv:1,whenui:1},DT=0,FRN=0,tm=0,say={t:"",u:0},V={},O={},T=[],ck=new THREE.Clock(),rt0=performance.now(),K={},wp=new THREE.Vector3(),yaw=0,pit=0,dn=null,ac;
+var HATS={start:1,boot:1,whenb:1,recv:1,whenui:1,cstart:1},DT=0,FRN=0,tm=0,say={t:"",u:0},V={},O={},T=[],ck=new THREE.Clock(),rt0=performance.now(),K={},wp=new THREE.Vector3(),yaw=0,pit=0,dn=null,ac;
 function fmt(s){return String(s).replace(/\{([^{}]+)\}/g,function(m,k){return V[k]==null?0:V[k]})}
 var hc=document.createElement('canvas');hc.width=512;hc.height=256;var hx=hc.getContext('2d'),ht=new THREE.CanvasTexture(hc),hud=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.6),new THREE.MeshBasicMaterial({map:ht,transparent:true,depthTest:false})),hs=null;hud.position.z=-1;hud.renderOrder=99;cam.add(hud);
 var US=[],IM={},uhov=null,upr=null;
@@ -149,6 +149,8 @@ function beep(f,d){try{actx();var o=ac.createOscillator(),g=ac.createGain();o.fr
 function tgt(id,ob){return id==='_self'?ob:O[id]||null}
 /* touching: the objects' world-space boxes overlap (or meet); the head is a 25 cm box around the camera, hidden or deleted objects touch nothing */
 function boxOf(ob){if(ob.dead||ob.o.id===P.engine.bg)return null;if(ob.isHead)return new THREE.Box3().setFromCenterAndSize(cam.getWorldPosition(new THREE.Vector3()),new THREE.Vector3(.25,.25,.25));if(!ob.g.visible||ob.off)return null;var b=new THREE.Box3().setFromObject(ob.g);return b.isEmpty()?null:b}
+/* a scene object named in "touching" means the object or any of its clones; myself is only this one */
+function insts(id,ob){var t=tgt(id,ob);return !t?[]:id==='_self'||!CN?[t]:OB.filter(function(x){return x===t||(x.cln&&x.o===t.o)})}
 function touchOb(A,B){var a=boxOf(A),b=boxOf(B);return !!(a&&b&&a.intersectsBox(b))}
 function wpos(ob,v){return ob.isHead?cam.getWorldPosition(v):ob.g.getWorldPosition(v)}
 function propOf(ob,k){if(k==='size')return ob.sz;if(/effect$/.test(k))return fxOf(ob)[k.split(' ')[0]];var ax='xyz'.indexOf(k[0]);if(/position/.test(k))return wpos(ob,new THREE.Vector3()).getComponent(ax);var e=new THREE.Euler();if(ob.isHead)e.setFromQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()),'YXZ');else e.copy(ob.g.rotation);return Math.round([e.x,e.y,e.z][ax]/D*1e4)/1e4}
@@ -157,14 +159,22 @@ function faceBtn(nm){var m={A:['right',4],B:['right',5],X:['left',4],Y:['left',5
 /* graphic effects: color (a hue shift, 200 = all the way round), brightness (-100 black to 100 white) and opacity (0 to 100) */
 function fxOf(ob){return ob.fx||(ob.fx={color:0,brightness:0,opacity:100})}
 function fxSet(ob,k,v){var f=fxOf(ob);if(!(k in f))return;f[k]=k==='opacity'?Math.max(0,Math.min(100,v)):k==='brightness'?Math.max(-100,Math.min(100,v)):v;fxUp(ob)}
-function fxUp(ob){if(ob.isHead)return;var f=fxOf(ob),hs=(((f.color%200)+200)%200)/200,br=f.brightness/100,op=f.opacity/100,c=new THREE.Color(),W=new THREE.Color(1,1,1),hsl={};
+function fxUp(ob){if(ob.isHead)return;ownMesh(ob);var f=fxOf(ob),hs=(((f.color%200)+200)%200)/200,br=f.brightness/100,op=f.opacity/100,c=new THREE.Color(),W=new THREE.Color(1,1,1),hsl={};
 ob.g.traverse(function(m){if(!m.isMesh)return;var ms=Array.isArray(m.material)?m.material:[m.material],ca=m.geometry&&m.geometry.attributes.color;
 if(ca&&ms.some(function(mt){return mt.vertexColors})){var o=m.userData.c0||(m.userData.c0=ca.array.slice()),A=ca.array;for(var i=0;i<A.length;i+=3){c.setRGB(o[i],o[i+1],o[i+2]);if(hs){c.getHSL(hsl);c.setHSL((hsl.h+hs)%1,hsl.s,hsl.l)}if(br>0)c.lerp(W,br);else if(br<0)c.multiplyScalar(1+br);A[i]=c.r;A[i+1]=c.g;A[i+2]=c.b}ca.needsUpdate=true}
 ms.forEach(function(mt){if(mt.userData.t0===undefined)mt.userData.t0=mt.transparent;if(!mt.vertexColors)mt.color.setScalar(Math.max(0,1+br));var t=op<1||mt.userData.t0;if(mt.transparent!==t){mt.transparent=t;mt.needsUpdate=true}mt.opacity=op;if(!mt.userData.t0)mt.depthWrite=op>=1})})}
+/* clones, as in Scratch: a copy of the object as it is now (place, turn, size, effects, hidden or not) that runs the same scripts. Only scene objects that are not lights
+   can be cloned. Clones share the mesh of what they came from (userData.shr) until an effect recolours one of them. NQ holds "when I start as a clone" scripts, which run in the same frame */
+var CN=0,NQ=[],CMX=P.cl&&P.cl.inf?Infinity:P.cl&&P.cl.max!=null?+P.cl.max||0:300;
+function ownMesh(ob){ob.g.children.forEach(function(m){if(!m.userData.shr)return;m.userData.shr=0;m.geometry=m.geometry.clone();m.material=Array.isArray(m.material)?m.material.map(function(x){return x.clone()}):m.material.clone()})}
+function mkClone(T0){if(!T0||T0.dead||T0.lt||T0.pnl||!(T0.cln||SO.indexOf(T0)>=0)||CN>=CMX)return;var g=new THREE.Group(),s=T0.g,ob=mkOb(T0.o,g);g.position.copy(s.position);g.rotation.copy(s.rotation);g.scale.copy(s.scale);g.visible=s.visible;g.userData.id=T0.o.id;
+s.children.forEach(function(m){var c=new THREE.Mesh(m.geometry,m.material);c.castShadow=m.castShadow;c.receiveShadow=m.receiveShadow;c.userData.c0=m.userData.c0;m.userData.shr=c.userData.shr=1;g.add(c)});
+ob.cln=1;ob.sz=T0.sz;if(T0.fx)ob.fx={color:T0.fx.color,brightness:T0.fx.brightness,opacity:T0.fx.opacity};sc.add(g);OB.push(ob);CN++;if(PW)PW.add(ob);ob.sx.forEach(function(q){if(q.h==='cstart'){spawn(ob,q);NQ.push(T[T.length-1])}})}
+function rmClone(ob){if(!ob.cln||ob.dead)return;ob.dead=1;ob.g.visible=false;sc.remove(ob.g);CN--;OB=OB.filter(function(x){return x!==ob});T=T.filter(function(t){return t.ob!==ob});ob.g.children.forEach(function(m){if(m.userData.shr)return;m.geometry.dispose();[].concat(m.material).forEach(function(x){x.dispose()})})}
 function rbOf(ob){var it=PW&&PW.get(ob);return it&&it.dyn?it:null}
 function dist(ob){cam.getWorldPosition(wp);return ob.g.position.distanceTo(wp)}
 function val(x,ob){if(!x||typeof x!=='object')return x;var a=x.a||[],q=function(i){return val(a[i],ob)};switch(x.r){
-case'var':return V[a[0]]==null?0:V[a[0]];case'dist':return dist(ob);case'facebtn':return faceBtn(a[0]);case'touchobj':var TA=tgt(a[0],ob),TB=tgt(a[1],ob);return !!(TA&&TB&&TA!==TB&&touchOb(TA,TB));case'dist2':var A2=tgt(a[0],ob),B2=tgt(a[1],ob);return A2&&B2?wpos(A2,new THREE.Vector3()).distanceTo(wpos(B2,new THREE.Vector3())):0;case'prop':var T2=tgt(a[1],ob);return T2?propOf(T2,String(a[0])):0;case'x':return ob.g.position.x;case'y':return ob.g.position.y;case'z':return ob.g.position.z;case'timer':return tm;case'vel':var vi=rbOf(ob);return vi?vi.b.velocity[a[0]==='y'?'y':a[0]==='z'?'z':'x']:0;case'speed':var vi=rbOf(ob);return vi?vi.b.velocity.length():0;case'touching':return !!(PW&&PW.touching(ob));case'invr':return !!R.xr.isPresenting;case'btndown':return upr!=null&&upr===a[0];case'elget':var ue=elOf(a[1]);if(!ue)return 0;var pk=a[0];if(pk==='text')return ue.t==null?'':fmt(ue.t);if(pk==='shown')return!ue.hid;if(pk==='opacity')return Math.round((ue.o==null?1:ue.o)*100);if(pk==='width'||pk==='height'){var bx=uiBox(hx,ue,fmt);return pk==='width'?bx.w:bx.h}return ue[pk==='x'?'x':'y'];case'runtime':return (performance.now()-rt0)/1000;case'stick':return stick(a[0],a[1]);case'keyd':return !!K[kc(a[0])];case'mouse':return !!(dtDown()||cs[0].trigger||cs[1].trigger);case'pointing':return pointing(ob);case'anykey':return Object.keys(K).some(function(k){return K[k]});case'trig':return held(a[0],a[1]);case'near':return dist(ob)<(+q(0)||0);}return opVal(x,q,function(i){return tr(a[i],ob)})}
+case'var':return V[a[0]]==null?0:V[a[0]];case'dist':return dist(ob);case'facebtn':return faceBtn(a[0]);case'touchobj':var TB=insts(a[1],ob);return insts(a[0],ob).some(function(A){return TB.some(function(B){return A!==B&&touchOb(A,B)})});case'dist2':var A2=tgt(a[0],ob),B2=tgt(a[1],ob);return A2&&B2?wpos(A2,new THREE.Vector3()).distanceTo(wpos(B2,new THREE.Vector3())):0;case'prop':var T2=tgt(a[1],ob);return T2?propOf(T2,String(a[0])):0;case'x':return ob.g.position.x;case'y':return ob.g.position.y;case'z':return ob.g.position.z;case'timer':return tm;case'vel':var vi=rbOf(ob);return vi?vi.b.velocity[a[0]==='y'?'y':a[0]==='z'?'z':'x']:0;case'speed':var vi=rbOf(ob);return vi?vi.b.velocity.length():0;case'touching':return !!(PW&&PW.touching(ob));case'invr':return !!R.xr.isPresenting;case'btndown':return upr!=null&&upr===a[0];case'elget':var ue=elOf(a[1]);if(!ue)return 0;var pk=a[0];if(pk==='text')return ue.t==null?'':fmt(ue.t);if(pk==='shown')return!ue.hid;if(pk==='opacity')return Math.round((ue.o==null?1:ue.o)*100);if(pk==='width'||pk==='height'){var bx=uiBox(hx,ue,fmt);return pk==='width'?bx.w:bx.h}return ue[pk==='x'?'x':'y'];case'runtime':return (performance.now()-rt0)/1000;case'stick':return stick(a[0],a[1]);case'keyd':return !!K[kc(a[0])];case'mouse':return !!(dtDown()||cs[0].trigger||cs[1].trigger);case'pointing':return pointing(ob);case'anykey':return Object.keys(K).some(function(k){return K[k]});case'trig':return held(a[0],a[1]);case'near':return dist(ob)<(+q(0)||0);}return opVal(x,q,function(i){return tr(a[i],ob)})}
 function sfx(k){({coin:[880,1320],jump:[330,660],hit:[160,110],laser:[1200,300]}[k]||[440]).forEach(function(f,i){setTimeout(function(){beep(f,.1)},i*90)})}
 function szUp(ob){if(ob.isHead)return;var k=ob.sz/100,s=ob.o.s||[1,1,1];ob.g.scale.set(s[0]*k,s[1]*k,s[2]*k)}
 /* move and slide in the same frame add up to no more than the larger of the two, so going diagonally is not faster */
@@ -189,7 +199,7 @@ case'face':cam.getWorldPosition(wp);ob.g.rotation.y=Math.atan2(p.x-wp.x,p.z-wp.z
 case'glide':var d=n(3)||.01,t0=0,s0=p.clone(),e0=new THREE.Vector3(n(0),n(1),n(2));while(t0<d){t0+=DT;p.lerpVectors(s0,e0,Math.min(1,t0/d));yield 0}break;
 case'size':ob.sz=n(0);szUp(ob);break;case'chsize':ob.sz+=n(0);szUp(ob);break;
 case'show':if(ob.lt){ob.off=0;lightUp(ob.g,ob.lt,0)}else if(ob.pnl)ob.o.vis=1;else ob.g.visible=true;break;case'hide':if(ob.lt){ob.off=1;lightUp(ob.g,ob.lt,1)}else if(ob.pnl)ob.o.vis=0;else ob.g.visible=false;break;
-case'say':say.t=String(g(0));say.u=n(1)||2;break;case'fx':fxSet(ob,a[0]||'color',n(1));break;case'chfx':fxSet(ob,a[0]||'color',(fxOf(ob)[a[0]||'color']||0)+n(1));break;case'clrfx':ob.fx=null;fxUp(ob);break;
+case'say':say.t=String(g(0));say.u=n(1)||2;break;case'fx':fxSet(ob,a[0]||'color',n(1));break;case'chfx':fxSet(ob,a[0]||'color',(fxOf(ob)[a[0]||'color']||0)+n(1));break;case'clrfx':if(ob.fx){ob.fx=null;fxUp(ob)}break;
 /* lights: these act on the light the blocks are in; anything else ignores them. Hidden lights keep their settings (intensity 0, so shaders are not rebuilt) */
 case'ltset':case'ltchg':if(ob.lt){var lk=ltKey(a[0]),lm=lk==='so'?.01:1,lv=n(1)*lm+(b.t==='ltchg'?+ob.lt[lk]||0:0);ob.lt[lk]=lk==='so'?Math.max(0,Math.min(1,lv)):lk==='an'?Math.max(1,Math.min(170,lv)):Math.max(0,lv);lightUp(ob.g,ob.lt,ob.off)}break;
 case'ltcol':if(ob.lt){ob.lt.c=String(g(0));lightUp(ob.g,ob.lt,ob.off)}break;
@@ -217,7 +227,8 @@ case'beep':beep(n(0)||440);break;case'sfx':sfx(a[0]);break;
 case'scene':goto=a[0];return;
 case'snd':playSnd(a[0],ob);break;case'snduntil':var sr=playSnd(a[0],ob);while(!sr.done)yield 0;break;case'stopsnd':stopSnds();break;
 case'laser':var lon=String(g(1))!=='off';if(a[0]!=='right')LZ.left=lon;if(a[0]!=='left')LZ.right=lon;break;case'stopall':T.length=0;return;
-case'del':if(ob.pnl)ob.o.vis=0;ob.g.visible=false;ob.dead=1;return}}}
+case'clone':mkClone(tgt(a[0],ob));break;case'delclone':if(ob.cln){rmClone(ob);return}break;
+case'del':if(ob.cln){rmClone(ob);return}if(ob.pnl)ob.o.vis=0;ob.g.visible=false;ob.dead=1;return}}}
 function spawn(ob,s){T.push({g:run(s.b,ob),w:0,ob:ob,boot:s.h==='boot'})}
 var ptrHold=0,ptr={x:0,y:0,ok:0},CT=[],cs=[{trigger:0,grip:0},{trigger:0,grip:0}],lz0=!(P.vr&&P.vr.laser===0),LZ={left:lz0,right:lz0};
 function laserUp(){CT.forEach(function(c,i){var l=c.userData.laser;if(l)l.visible=!!LZ[c.userData.hand||(i?'right':'left')]})}
@@ -249,7 +260,7 @@ anchor();var gl=makeObj(E.lhand,texOf),gr=makeObj(E.rhand,texOf);HA.left.add(gl)
 EO=[mkOb(E.head,rig,1),mkOb(E.lhand,gl),mkOb(E.rhand,gr),mkOb(E.bg,new THREE.Group())];
 if(lit){var sg=makeLight(P.lit.o,0,0);sg.userData.lt=sunL;sc.add(sg);sunO=mkOb(P.lit.o,sg);sunO.lt=ltOf(P.lit.o);EO.push(sunO)}
 var SKT={},skyN=0;function skyUp(S){var b=skyOf(P,S),k=++skyN,a=b.img&&(P.assets||[]).find(function(x){return x.id===b.img});sc.background=new THREE.Color(b.c);if(!a||!SA[a.id])return;if(SKT[a.id]){sc.background=SKT[a.id];return}skyTex(SA[a.id],imgMime(a.ext),function(t){if(!t)return;SKT[a.id]=t;if(k===skyN)sc.background=t})}
-function loadScene(id){var S=P.scenes.find(function(s){return s.id===id})||P.scenes[0];skyUp(S);SO.forEach(function(ob){sc.remove(ob.g);var l=ob.g.userData.lt;if(l&&l.shadow.map)l.shadow.map.dispose()});uiLoad(S);upr=null;
+function loadScene(id){var S=P.scenes.find(function(s){return s.id===id})||P.scenes[0];skyUp(S);OB.slice().forEach(rmClone);NQ=[];SO.forEach(function(ob){sc.remove(ob.g);var l=ob.g.userData.lt;if(l&&l.shadow.map)l.shadow.map.dispose()});uiLoad(S);upr=null;
 T=T.filter(function(t){return t.boot&&EO.indexOf(t.ob)>=0});
 SO=S.objects.map(function(o){var g=o.lt?makeLight(o,lit,lit&&o.lt.vis):makeObj(o,texOf);sc.add(g);var ob=mkOb(o,g);if(o.lt)ob.lt=ltOf(o);return ob});litCap(sc);
 /* panels run their own blocks: the panel's mesh is what they move, turn and resize */
@@ -276,9 +287,12 @@ var ro=new ResizeObserver(function(){var w=el.clientWidth,h=el.clientHeight;if(!
 R.setAnimationLoop(function(){var dt=Math.min(ck.getDelta(),.1);DT=dt;tm+=dt;FRN++;if(say.u>0)say.u-=dt;
 if(ptrHold>0)ptrHold--;
 OB.forEach(function(ob){if(ob.dead)return;ob.sx.forEach(function(sr,i){if(sr.h==='whenb'){var c=tr(sr.a[0],ob);if(c&&!ob.st[i])spawn(ob,sr);ob.st[i]=c}})});
-T.slice().forEach(function(t){if(t.w>0){t.w-=dt;return}var r=t.g.next();if(r.done){var ix=T.indexOf(t);if(ix>=0)T.splice(ix,1)}else if(r.value>0)t.w=r.value});
+function stepT(t){if(t.ob.cln&&t.ob.dead)return;if(t.w>0){t.w-=dt;return}var r=t.g.next();if(r.done){var ix=T.indexOf(t);if(ix>=0)T.splice(ix,1)}else if(r.value>0)t.w=r.value}
+NQ=[];T.slice().forEach(stepT);
+/* new clones start now, so they are never seen where they were made; after 12 ms the rest wait for the next frame, so clones that make clones cannot freeze the game */
+for(var nq=0,q0=performance.now();nq<NQ.length&&performance.now()-q0<12;nq++)if(T.indexOf(NQ[nq])>=0)stepT(NQ[nq]);
 if(PW)PW.step(dt);
 if(goto){var g0=goto;goto=null;loadScene(g0)}
 if(sunO)sunAim(sunL,sunO.g.quaternion,sunO.off||sunO.dead?0:sunO.lt.i);
 ears();laserUp();drawUI();drawHud();R.render(sc,cam)});
-return{phys:function(){return PW},lasers:function(){laserUp();return CT.map(function(c){return c.userData.laser.visible})},peek:function(x,id){var ob=O[id];return ob?val(x,ob):undefined},stop:function(){stopSnds();Object.keys(IM).forEach(function(k){IM[k]&&URL.revokeObjectURL(IM[k].src)});try{ac&&ac.close()}catch(e){}R.setAnimationLoop(null);removeEventListener('keydown',kd);removeEventListener('keyup',ku);ro.disconnect();R.dispose();el.innerHTML=''}}}
+return{phys:function(){return PW},clones:function(){return OB.filter(function(o){return o.cln})},lasers:function(){laserUp();return CT.map(function(c){return c.userData.laser.visible})},peek:function(x,id){var ob=O[id];return ob?val(x,ob):undefined},stop:function(){stopSnds();Object.keys(IM).forEach(function(k){IM[k]&&URL.revokeObjectURL(IM[k].src)});try{ac&&ac.close()}catch(e){}R.setAnimationLoop(null);removeEventListener('keydown',kd);removeEventListener('keyup',ku);ro.disconnect();R.dispose();el.innerHTML=''}}}
