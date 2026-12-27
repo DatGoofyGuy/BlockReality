@@ -210,7 +210,7 @@ plus the project JSON and the assets as base64. So:
   stored only after a shape is added, renamed, copied or reordered; before that the list comes from which points faces join. New points get their shape
   from their neighbours (`shOf`), but code that removes points must go through `vkeep`, or `m.vg` gets out of step. The runtime ignores both fields.
 - The `laser` block and `P.vr.laser` toggle the controller laser pointers (`laserUp` in `Game`).
-- Blocks that name an object (`dist2`, `prop`, `setto`) use the `@obj`/`@obj2` dropdowns (`objDD`): `_self` (the object running
+- Blocks that name an object (`dist2`, `prop`, `setto`, `velof`) use the `@obj`/`@obj2` dropdowns (`objDD`): `_self` (the object running
   the block), `head`, `lhand`, `rhand`, scene object ids and panel ids. `tgt()` in `Game` resolves them; `dupScene` remaps ids
   inside the copied scene's blocks. `touchobj` (`touchOb`, `boxOf`) compares world-space bounding boxes, so it works without
   physics; the head is a 25 cm box at the camera, hidden or deleted objects touch nothing. `@objt` lists scene objects first. Face buttons (`facebtn`, `faceBtn`) read the WebXR gamepad (xr-standard: 4/5 are A/B or X/Y, 3 the stick).
