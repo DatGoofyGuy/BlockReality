@@ -70,7 +70,7 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
       scenes: [{id, name, objects: [object], ui: [screen], bg?}],   // bg {c, img?}: the scene's own sky
       start, cur,                             // scene ids: game start, open in the editor
       phys?,                                  // {g}: world gravity, default 9.81
-      vr?,                                    // {laser:0}: laser pointers start off (Project settings)
+      vr?,                                    // laser pointers: {laser:0} start off, lc color, ll length in m (`lasOf`)
       cl?,                                    // clone limit: {inf:1} = none, {max:n}; absent = 300
       lit?,                                   // 3D lighting: {on, amb, ac, o: sun object}; absent = off
       pkg?,                                   // Package project options, only changed values (`pkgOf()` adds `PKGD`)
@@ -199,6 +199,7 @@ plus the project JSON and the assets as base64. So:
   `vis`, because `drawUI` sets the mesh's visibility from it every frame. Panels never join the physics world, and a
   screen's scripts run only while it is a panel.
   Undo skips snapshots while a stage or Model-view drag is in progress (`VDRAG`, `busy()` in `View`).
+- The UI tab's view can be zoomed and dragged (`UV`, `uvUp`, `uvZoom`, `uvWrap`; view state only, never saved). Set a screen's size with `uSize`, which refits the view; presets are in `USZ`.
 - SVGs drawn in the SVG dialog keep their shapes as JSON in a `data-bvr` attribute, so they can be edited
   again; other SVGs can only be replaced. The dialog is laid out like TurboWarp's costume editor, with the same
   shortcuts (listed in `SHORTS`). Shapes may carry `rot`, `sx`/`sy` (flips), `g` (group id) and `sm` (smoothed brush
@@ -210,7 +211,7 @@ plus the project JSON and the assets as base64. So:
 - A model's separate parts are its shapes (`shOf`, `shList` in `editor.js`), listed left of the Model view: `m.sh` = `[{id, n}]` and `m.vg` (shape id per point) are
   stored only after a shape is added, renamed, copied or reordered; before that the list comes from which points faces join. New points get their shape
   from their neighbours (`shOf`), but code that removes points must go through `vkeep`, or `m.vg` gets out of step. The runtime ignores both fields.
-- The `laser` block and `P.vr.laser` toggle the controller laser pointers (`laserUp` in `Game`).
+- The `laser` block and `P.vr.laser` toggle the controller laser pointers (`laserUp` in `Game`); `lascol`/`laslen` change their look per hand (`LQ`). The length is only visual.
 - Blocks that name an object (`dist2`, `prop`, `setto`, `vel`, `velof`, `setvelto`) use the `@obj`/`@obj2` dropdowns (`objDD`): `_self` (the object running
   the block), `head`, `lhand`, `rhand`, scene object ids and panel ids. `tgt()` in `Game` resolves them; `dupScene` remaps ids
   inside the copied scene's blocks. `touchobj` (`touchOb`, `boxOf`) compares world-space bounding boxes, so it works without

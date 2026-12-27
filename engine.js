@@ -77,7 +77,7 @@ if(b){b.material.color.set(L.c);b.visible=!off}}
 function opVal(x,q,b){var a=x.a||[],tx=function(i){var v=q(i);return v==null?'':String(v)};switch(x.r){case'and':return b(0)&&b(1);case'or':return b(0)||b(1);case'not':return !b(0);case'gt':return cmp(q(0),'>',q(1));case'lt':return cmp(q(0),'<',q(1));case'eq':return cmp(q(0),'=',q(1));case'ge':return cmp(q(0),'>=',q(1));case'le':return cmp(q(0),'<=',q(1));case'ne':return cmp(q(0),'!=',q(1));case'compare':return cmp(q(0),{'≠':'!=','≥':'>=','≤':'<='}[a[1]]||a[1],q(2));
 case'join':return tx(0)+tx(1);case'letter':var li=Math.floor(+q(0)),ls=tx(1);return li>=1&&li<=ls.length?ls[li-1]:'';case'strlen':return tx(0).length;case'contains':return tx(0).toLowerCase().indexOf(tx(1).toLowerCase())>=0;
 case'math':var mx=+q(0)||0,my=+q(2)||0,mo=a[1];return mo==='+'?mx+my:mo==='-'?mx-my:mo==='*'?mx*my:(my?mx/my:0);
-case'mathop':var v=+q(1)||0,o=a[0],r=o==='abs'?Math.abs(v):o==='floor'?Math.floor(v):o==='ceiling'?Math.ceil(v):o==='sqrt'?Math.sqrt(v):o==='sin'?+Math.sin(v*D).toFixed(10):o==='cos'?+Math.cos(v*D).toFixed(10):o==='tan'?((v%360+360)%360===90?Infinity:(v%360+360)%360===270?-Infinity:+Math.tan(v*D).toFixed(10)):o==='asin'?Math.asin(v)/D:o==='acos'?Math.acos(v)/D:o==='atan'?Math.atan(v)/D:o==='ln'?Math.log(v):o==='log'?Math.log(v)/Math.LN10:o==='e ^'?Math.exp(v):o==='10 ^'?Math.pow(10,v):0;return isFinite(r)?r:0;
+case'round':return Math.round(+q(0)||0);case'roundto':var rv=+q(0)||0,rd=Math.max(-15,Math.min(15,Math.round(+q(1)||0))),rs=String(rv),rp=Math.pow(10,rd),rr=/e/.test(rs)?Math.round(rv*rp)/rp:+(Math.round(+(rs+'e'+rd))+'e'+(-rd));return isFinite(rr)?rr:rv;case'clamp':var c1=+q(1)||0,c2=+q(2)||0;return Math.max(Math.min(c1,c2),Math.min(Math.max(c1,c2),+q(0)||0));case'pi':return Math.PI;case'bool':return a[0]!=='false';case'mathop':var v=+q(1)||0,o=a[0],r=o==='abs'?Math.abs(v):o==='floor'?Math.floor(v):o==='ceiling'?Math.ceil(v):o==='sqrt'?Math.sqrt(v):o==='sin'?+Math.sin(v*D).toFixed(10):o==='cos'?+Math.cos(v*D).toFixed(10):o==='tan'?((v%360+360)%360===90?Infinity:(v%360+360)%360===270?-Infinity:+Math.tan(v*D).toFixed(10)):o==='asin'?Math.asin(v)/D:o==='acos'?Math.acos(v)/D:o==='atan'?Math.atan(v)/D:o==='ln'?Math.log(v):o==='log'?Math.log(v)/Math.LN10:o==='e ^'?Math.exp(v):o==='10 ^'?Math.pow(10,v):0;return isFinite(r)?r:0;
 case'rand':var lo=+q(0)||0,hi=+q(1)||0;if(lo>hi){var t=lo;lo=hi;hi=t}return lo%1===0&&hi%1===0?lo+Math.floor(Math.random()*(hi-lo+1)):lo+Math.random()*(hi-lo)}return 0}
 /* compares like Scratch: as numbers when both are numbers, otherwise as text ignoring case */
 function cmp(x,o,y){var a=Number(x),b=Number(y),ws=function(v){return v==null||typeof v==='string'&&!v.trim()},d;if(ws(x))a=NaN;if(ws(y))b=NaN;
@@ -125,6 +125,8 @@ function uiCanvas(S,max){var w=+S.w||512,h=+S.h||256,k=Math.max(1,Math.min(4,(ma
 function uiTex(c){var t=new THREE.CanvasTexture(c);t.anisotropy=16;return t}
 function uiHitEl(S,px,py,btn){for(var i=S.els.length-1;i>=0;i--){var e=S.els[i];if(e.hid||(btn&&e.k!=='button'))continue;if(px>=Math.min(e.x,e.x+e.w)&&px<=Math.max(e.x,e.x+e.w)&&py>=Math.min(e.y,e.y+e.h)&&py<=Math.max(e.y,e.y+e.h))return e}return null}
 function imgMime(ext){ext=String(ext).toLowerCase();return ext==='svg'?'image/svg+xml':ext==='png'?'image/png':ext==='gif'?'image/gif':ext==='webp'?'image/webp':'image/jpeg'}
+/* the look of the VR laser pointers at the start: c color, l length in metres */
+function lasOf(P){var v=P.vr||{};return{c:v.lc||'#ffffff',l:v.ll==null?3:+v.ll||0}}
 function Game(P,el,assets){
 var R=new THREE.WebGLRenderer({antialias:true});R.xr.enabled=true;R.setPixelRatio(Math.min(devicePixelRatio,2));el.appendChild(R.domElement);var cv=R.domElement;cv.style.cssText='width:100%;height:100%;display:block;touch-action:none';
 if(getComputedStyle(el).position==='static')el.style.position='relative';
@@ -229,12 +231,13 @@ case'bcast':bcast(g(0));break;
 case'beep':beep(n(0)||440);break;case'sfx':sfx(a[0]);break;
 case'scene':goto=a[0];return;
 case'snd':playSnd(a[0],ob);break;case'snduntil':var sr=playSnd(a[0],ob);while(!sr.done)yield 0;break;case'stopsnd':stopSnds();break;
-case'laser':var lon=String(g(1))!=='off';if(a[0]!=='right')LZ.left=lon;if(a[0]!=='left')LZ.right=lon;break;case'stopall':T.length=0;return;
+case'laser':var lon=String(g(1))!=='off';if(a[0]!=='right')LZ.left=lon;if(a[0]!=='left')LZ.right=lon;break;case'lascol':case'laslen':['left','right'].forEach(function(s){if(a[0]===s||a[0]==='both'){if(b.t==='lascol')LQ[s].c=String(g(1));else LQ[s].l=Math.max(0,Math.min(200,n(1)))}});break;case'stopall':T.length=0;return;
 case'clone':mkClone(tgt(a[0],ob));break;case'delclone':if(ob.cln){rmClone(ob);return}break;
 case'del':if(ob.cln){rmClone(ob);return}if(ob.pnl)ob.o.vis=0;ob.g.visible=false;ob.dead=1;return}}}
 function spawn(ob,s){T.push({g:run(s.b,ob),w:0,ob:ob,boot:s.h==='boot'})}
-var ptrHold=0,ptr={x:0,y:0,ok:0},CT=[],cs=[{trigger:0,grip:0},{trigger:0,grip:0}],lz0=!(P.vr&&P.vr.laser===0),LZ={left:lz0,right:lz0};
-function laserUp(){CT.forEach(function(c,i){var l=c.userData.laser;if(l)l.visible=!!LZ[c.userData.hand||(i?'right':'left')]})}
+var ptrHold=0,ptr={x:0,y:0,ok:0},CT=[],cs=[{trigger:0,grip:0},{trigger:0,grip:0}],lz0=!(P.vr&&P.vr.laser===0),LZ={left:lz0,right:lz0},LQ={left:lasOf(P),right:lasOf(P)};
+/* the line is 1 m long and stretched to its length; its look never changes how far pointing reaches */
+function laserUp(){CT.forEach(function(c,i){var l=c.userData.laser,s=c.userData.hand||(i?'right':'left'),q=LQ[s];if(!l||!q)return;l.visible=!!LZ[s]&&q.l>0;l.scale.z=q.l||1;if(l.userData.c!==q.c){l.userData.c=q.c;l.material.color.set(q.c)}})}
 function dtDown(){return ptrHold>0||(!!dn&&dn.m<5)}
 function tr(x,ob){var v=val(x,ob);return v===true||(!!v&&v!=='false'&&v!=='0')}
 function ctlRay(c){var rc=new THREE.Raycaster();rc.ray.origin.setFromMatrixPosition(c.matrixWorld);rc.ray.direction.set(0,0,-1).applyMatrix4(new THREE.Matrix4().extractRotation(c.matrixWorld));return rc}
@@ -278,7 +281,7 @@ cv.onpointerleave=function(){ptr.ok=0};
 cv.onpointerup=function(){dn=null;upr=null};
 var kd=function(e){K[e.code]=1},ku=function(e){K[e.code]=0};addEventListener('keydown',kd);addEventListener('keyup',ku);
 for(var i=0;i<2;i++)(function(c,i){CT.push(c);
-var ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-3)]),new THREE.LineBasicMaterial({color:0xffffff}));c.add(ln);c.userData.laser=ln;
+var ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-1)]),new THREE.LineBasicMaterial({color:0xffffff}));c.add(ln);c.userData.laser=ln;
 c.addEventListener('connected',function(e){var h=(e.data&&e.data.handedness)||(i?'right':'left');c.userData.hand=h;if(HA[h]){c.add(HA[h]);HA[h].position.set(0,0,0)}});
 c.addEventListener('selectstart',function(){cs[i].trigger=1;var ub=uiHit(ctlRay(c));if(ub){upr=ub.id;uiClick(ub)}});c.addEventListener('selectend',function(){cs[i].trigger=0;upr=null});
 c.addEventListener('squeezestart',function(){cs[i].grip=1});c.addEventListener('squeezeend',function(){cs[i].grip=0});rig.add(c)})(R.xr.getController(i),i);
