@@ -76,8 +76,8 @@ three, jszip, `engine.js`, `editor.js`, `sounds.js`, `tutorials.js`.
       pkg?,                                   // Package project options, only changed values (`pkgOf()` adds `PKGD`)
       skyimg? }                               // image asset id: a 360° equirectangular skybox
 
-- Object: `{id, name, p, r, s, m, stacks, loose?, phys?}`. `phys` holds only the physics settings the
-  user changed (`rb, mass, grav, kin, col, bounce, fric, drag, adrag, fp, fr`); `physOf(o)` adds the defaults. `p` position, `r` rotation in degrees, `s` scale;
+- Object: `{id, name, p, r, s, m, stacks, loose?, phys?, pv?}`. `pv` is the pivot: the point of the model that sits at `p`; absent = 0,0,0. `phys` holds only the physics settings the
+  user changed (`rb, mass, grav, kin, col, cvx, bounce, fric, drag, adrag, fp, fr`); `physOf(o)` adds the defaults. `p` position, `r` rotation in degrees, `s` scale;
   `m = {v: [[x,y,z]], f: [[a,b,c,'#colour', slot?]], sm?, tex?, tm?, ts?, tn?}`. Imported models have `imp: <asset id>` instead of `m`.
   `sm` 0..1 is Roundness (`smoothMesh` in engine.js, two Loop-subdivision passes; the points stay as edited). `tex` is an image
   asset id; `tm` is `'paint'` (each face has a `slot` in an `tn`×`tn` atlas, `atlasUV`) or `'wrap'` (projected, repeated `ts` times).
@@ -211,6 +211,9 @@ plus the project JSON and the assets as base64. So:
 - A model's separate parts are its shapes (`shOf`, `shList` in `editor.js`), listed left of the Model view: `m.sh` = `[{id, n}]` and `m.vg` (shape id per point) are
   stored only after a shape is added, renamed, copied or reordered; before that the list comes from which points faces join. New points get their shape
   from their neighbours (`shOf`), but code that removes points must go through `vkeep`, or `m.vg` gets out of step. The runtime ignores both fields.
+- Collider view of the Model tab (`colv`, `colBar`, `colDraw`; view state only) outlines the collider and shows the pivot. The outline must match `PhysWorld`, so both use `colFit` and `MeshPhys`.
+  `makeObj` applies `o.pv` by moving the geometry; `m.v` and imported files never change. Set it with `pvSet`, which also moves `o.p` so the object stays put in the scene. `gravC` finds the
+  center of gravity. Replacing an object's whole model deletes `pv`. The head has no pivot, because its place is where the player starts.
 - The `laser` block and `P.vr.laser` toggle the controller laser pointers (`laserUp` in `Game`); `lascol`/`laslen` change their look per hand (`LQ`). The length is only visual.
 - Blocks that name an object (`dist2`, `prop`, `setto`, `vel`, `velof`, `setvelto`) use the `@obj`/`@obj2` dropdowns (`objDD`): `_self` (the object running
   the block), `head`, `lhand`, `rhand`, scene object ids and panel ids. `tgt()` in `Game` resolves them; `dupScene` remaps ids
@@ -237,6 +240,9 @@ plus the project JSON and the assets as base64. So:
 - Add object (`addObjectUI(tab)`, tabs `obj`/`lt`/`imp`). The Import tab (`importUI`) parses the file with `modelRead`, shows it with
   the shared `PV` renderer (`pvSize` switches its size) and keeps it in `MODELS._imp`; the project changes only when Import is pressed.
   `parseModel` always scales a model so its longest side is 1 m.
+- Colors: every `<input type=color>` opens our own picker (`colorUI` in `editor.js`), through one click listener, and still gets its usual `input`/`change` events.
+  So use a plain color input for new color fields. Only the drawing dialog's Fill and Outline (`.csw` buttons) also allow opacity (`#rrggbbaa`), no color and
+  gradients (`{g:'h'|'v'|'r', a, b}` in a shape's `f`/`s`, written by `svgGrad`). `CPK` closes the open picker; shortcuts are ignored while it is open.
 - Sliders are styled in `styles.css` (not the vertical EQ ones). `rngFill` sets `--v`, the filled part of the track, on
   input and whenever a slider is added to the page, so code that sets a slider's value without an event should call it.
 - Dropdowns are styled in `styles.css` too: a chevron drawn with gradients in `currentColor` (a rule that sets the
@@ -251,7 +257,9 @@ plus the project JSON and the assets as base64. So:
 - Physics (`physOf`, `physUsed`, `PhysWorld` in `engine.js`) follows Unity's Rigidbody. When any object
   has a rigid body, `Game` builds a cannon.js world per scene: rigid bodies are dynamic, every other object
   with a collider is a kinematic body that follows its blocks, and the head and background never collide.
-  Colliders are boxes or spheres fitted to the mesh's bounding box. A block that moves a rigid body
+  Colliders are boxes or spheres fitted to the mesh's bounding box, or the mesh itself (`col: 'mesh'`, `MeshPhys`): its exact triangles, solid from the front
+  only, or a convex hull (`cvx`, and always for bodies physics moves, as in Unity). `MeshPhys` replaces cannon's hull and trimesh contacts with its own; box and
+  sphere pairs still use cannon's. Shapes are cached on the geometry (`_mb`). "touching" blocks for objects still compare bounding boxes. Every body turns around its object's pivot. A block that moves a rigid body
   teleports it. cannon has no per-axis locks, so Freeze position/rotation are applied after each step,
   and it multiplies the two materials' friction and bounciness, so the square roots are stored.
   It steps at 120 Hz with contact relaxation 6: at 60 Hz or the default relaxation, landing objects

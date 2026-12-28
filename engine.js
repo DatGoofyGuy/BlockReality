@@ -50,7 +50,8 @@ var t=u.tex&&texOf&&texOf(u.tex);return t?base({map:t}):base({vertexColors:true}
 function geoOf(m){var pos=[],col=[],uv=[],c=new THREE.Color(),wr=m.tex&&m.tm==='wrap',ts=+m.ts||1,n=m.tn||1,fu=m.tex&&!wr?m.f.map(function(f){return f[4]==null?null:atlasUV(+f[4],n)}):null,m0=m;m=smoothMesh(m,fu);var U=m===m0?fu:m.u,fi=0;m.f.forEach(function(f){c.set(f[3]);var ax=0;if(wr){var a=m.v[f[0]],b=m.v[f[1]],d=m.v[f[2]],nx=(b[1]-a[1])*(d[2]-a[2])-(b[2]-a[2])*(d[1]-a[1]),ny=(b[2]-a[2])*(d[0]-a[0])-(b[0]-a[0])*(d[2]-a[2]),nz=(b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0]);ax=Math.abs(nx)>=Math.abs(ny)&&Math.abs(nx)>=Math.abs(nz)?0:Math.abs(ny)>=Math.abs(nz)?1:2}var fq=U&&U[fi];fi++;
 for(var i=0;i<3;i++){var p=m.v[f[i]];pos.push(p[0],p[1],p[2]);col.push(c.r,c.g,c.b);if(wr)uv.push((ax===0?p[2]:p[0])*ts,(ax===1?-p[2]:p[1])*ts);else if(m0.tex)uv.push(fq?fq[i][0]:.999,fq?fq[i][1]:.999)}});var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));if(uv.length){g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.userData.tex=m0.tex}if(m.smooth){g.setAttribute('normal',new THREE.Float32BufferAttribute(smoothNormals(m.v,m.f),3));g.userData.smooth=1}else g.computeVertexNormals();return g}
 function place(g,o){g.position.fromArray(o.p);g.rotation.set(o.r[0]*D,o.r[1]*D,o.r[2]*D);g.scale.fromArray(o.s)}
-function makeObj(o,texOf){var g=new THREE.Group(),ge=o.imp?impGeo(o.imp):geoOf(o.m);var ms=new THREE.Mesh(ge,meshMat(ge,texOf));ms.castShadow=ms.receiveShadow=true;g.add(ms);g.userData.id=o.id;place(g,o);return g}
+/* o.pv: the pivot, the point of the model that sits at the object's place and that it turns, grows and spins around; absent = the model's own 0,0,0 */
+function makeObj(o,texOf){var g=new THREE.Group(),ge=o.imp?impGeo(o.imp):geoOf(o.m);if(o.pv)ge.translate(-o.pv[0]||0,-o.pv[1]||0,-o.pv[2]||0);var ms=new THREE.Mesh(ge,meshMat(ge,texOf));ms.castShadow=ms.receiveShadow=true;g.add(ms);g.userData.id=o.id;place(g,o);return g}
 function setupScene(sc,P){sc.background=new THREE.Color(P.sky);var h=new THREE.HemisphereLight(0xffffff,0x445566,.9),d=new THREE.DirectionalLight(0xffffff,.8);sc.add(h,d);litEnv(h,d,P);return d}
 /* ---- 3D lighting (P.lit.on): off = the fixed, flat look; on = adjustable ambient light and sun, and light objects (o.lt) work ---- */
 function litOn(P){return !!(P.lit&&P.lit.on)}
@@ -84,23 +85,125 @@ function cmp(x,o,y){var a=Number(x),b=Number(y),ws=function(v){return v==null||t
 if(isNaN(a)||isNaN(b)){var s=String(x).toLowerCase(),t=String(y).toLowerCase();d=s<t?-1:s>t?1:0}else d=a===b?0:a<b?-1:1;return o==='>'?d>0:o==='<'?d<0:o==='>='?d>=0:o==='<='?d<=0:o==='!='?d!==0:d===0}
 /* ---- physics (cannon.js, loaded only for projects that use it), shared by the game and the editor ----
    o.phys holds only the settings the user changed; physOf fills in the rest. Names follow Unity's Rigidbody. */
-function physOf(o){var e=o.id==='lhand'||o.id==='rhand',d={rb:false,mass:1,grav:true,kin:false,col:e?'none':'box',bounce:0,fric:.6,drag:0,adrag:.05,fp:[0,0,0],fr:[0,0,0]},p=o.phys||{},k;for(k in p)d[k]=p[k];if(e)d.rb=false;return d}
+function physOf(o){var e=o.id==='lhand'||o.id==='rhand',d={rb:false,mass:1,grav:true,kin:false,col:e?'none':'box',cvx:false,bounce:0,fric:.6,drag:0,adrag:.05,fp:[0,0,0],fr:[0,0,0]},p=o.phys||{},k;for(k in p)d[k]=p[k];if(e)d.rb=false;return d}
 function physUsed(P){return P.scenes.some(function(s){return s.objects.some(function(o){return o.phys&&o.phys.rb})})}
-function PhysWorld(P){var C=window.CANNON,W=new C.World(),L=[],FIX=1/120,acc=0,hit={},sn=0,G=P.phys&&P.phys.g!=null&&P.phys.g!==''?+P.phys.g||0:9.81,v=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
+/* ---- mesh colliders. cannon.js cannot collide boxes or hulls with a triangle mesh, and its own hull code picks wrong clipping planes, so this adds both.
+   Like Unity's Mesh Collider: "convex" wraps the model in a hull (at most 64 points) and works for anything; otherwise the exact triangles are used, solid from their front
+   side only, for things physics does not move. Shapes are built once per geometry, scaled copies reuse the work. ---- */
+function MeshPhys(C,W){var N=W.narrowphase,BX=C.Shape.types.BOX,SP=C.Shape.types.SPHERE,CX=C.Shape.types.CONVEXPOLYHEDRON,TM=C.Shape.types.TRIMESH;
+function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]}
+function sub(a,b){return[a[0]-b[0],a[1]-b[1],a[2]-b[2]]}
+function cross(a,b){return[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
+function mad(a,b,k){return[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k]}
+function unit(a){var l=Math.sqrt(dot(a,a));return l>1e-12?[a[0]/l,a[1]/l,a[2]/l]:null}
+/* q as a matrix; rot turns by it, tor turns back */
+function mat(q){var x=q.x,y=q.y,z=q.z,w=q.w;return[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]}
+function rot(m,v){return[m[0]*v[0]+m[1]*v[1]+m[2]*v[2],m[3]*v[0]+m[4]*v[1]+m[5]*v[2],m[6]*v[0]+m[7]*v[1]+m[8]*v[2]]}
+function tor(m,v){return[m[0]*v[0]+m[3]*v[1]+m[6]*v[2],m[1]*v[0]+m[4]*v[1]+m[7]*v[2],m[2]*v[0]+m[5]*v[1]+m[8]*v[2]]}
+/* the geometry's triangles with points at the same place joined */
+function weld(g){var p=g.attributes.position,ix=g.index,n=ix?ix.count:p.count,bb=g.boundingBox,z=Math.max(bb.max.x-bb.min.x,bb.max.y-bb.min.y,bb.max.z-bb.min.z)||1,k=1e5/z,key=new Map(),V=[],F=[],t=[];
+for(var i=0;i<n;i++){var j=ix?ix.getX(i):i,v=[p.getX(j),p.getY(j),p.getZ(j)],s=Math.round(v[0]*k)+','+Math.round(v[1]*k)+','+Math.round(v[2]*k),q=key.get(s);if(q===undefined){q=V.length;key.set(s,q);V.push(v)}t.push(q);
+if(t.length===3){if(t[0]!==t[1]&&t[1]!==t[2]&&t[0]!==t[2])F.push(t);t=[]}}return{V:V,F:F,z:z}}
+/* convex hull (quickhull; the farthest point first, so stopping at 64 points still fits well). {v, f: faces as point loops, e: edges [point, point, face, face]}, or null if the points are flat */
+function hull(V,z){var eps=z*1e-4,i,far=function(f){var b=-1,m=eps*2;for(i=0;i<V.length;i++){var d=f(V[i]);if(d>m){m=d;b=i}}return b},a=0,b,c,d,n,F=[],used=4,ctr;
+for(i=1;i<V.length;i++)if(V[i][0]<V[a][0])a=i;b=far(function(v){var e=sub(v,V[a]);return Math.sqrt(dot(e,e))});if(b<0)return null;var u=unit(sub(V[b],V[a]));c=far(function(v){var e=cross(sub(v,V[a]),u);return Math.sqrt(dot(e,e))});if(c<0)return null;
+n=unit(cross(sub(V[b],V[a]),sub(V[c],V[a])));d=far(function(v){return Math.abs(dot(sub(v,V[a]),n))});if(d<0)return null;ctr=[0,1,2].map(function(k){return(V[a][k]+V[b][k]+V[c][k]+V[d][k])/4});
+function mk(a,b,c,s){var n=unit(cross(sub(V[b],V[a]),sub(V[c],V[a])));if(!n)return null;var f={p:[a,b,c],n:n,d:dot(n,V[a]),o:[],m:eps,w:-1};if(s&&dot(n,ctr)>f.d){f.p=[a,c,b];f.n=[-n[0],-n[1],-n[2]];f.d=-f.d}return f}
+function give(L,fs){L.forEach(function(q){for(var j=0;j<fs.length;j++){var f=fs[j],h=dot(f.n,V[q])-f.d;if(h>eps){f.o.push(q);if(h>f.m){f.m=h;f.w=q}return}}})}
+F=[mk(a,b,c,1),mk(a,b,d,1),mk(a,c,d,1),mk(b,c,d,1)];if(F.some(function(f){return!f}))return null;give(V.map(function(v,i){return i}),F);
+while(used<64){var t=null;F.forEach(function(f){if(f.w>=0&&(!t||f.m>t.m))t=f});if(!t)break;var w=t.w,ed={},vis=[],keep=[],nf=[],left=[];F.forEach(function(f){if(f===t||dot(f.n,V[w])-f.d>eps*.1)vis.push(f);else keep.push(f)});
+vis.forEach(function(f){for(var k=0;k<3;k++)ed[f.p[k]+','+f.p[(k+1)%3]]=1;left=left.concat(f.o)});
+vis.forEach(function(f){for(var k=0;k<3;k++){var x=f.p[k],y=f.p[(k+1)%3];if(!ed[y+','+x]){var g=mk(x,y,w);if(g)nf.push(g)}}});give(left.filter(function(q){return q!==w}),nf);F=keep.concat(nf);used++}
+/* join neighbours that lie in one plane */
+var by={},G=[];F.forEach(function(f,j){f.g=-1;for(var k=0;k<3;k++)by[f.p[k]+','+f.p[(k+1)%3]]=j});
+F.forEach(function(s){if(s.g>=0)return;var id=G.length,q=[s],M=[];s.g=id;while(q.length){var f=q.pop();M.push(f);for(var k=0;k<3;k++){var o=F[by[f.p[(k+1)%3]+','+f.p[k]]];if(o&&o.g<0&&dot(o.n,s.n)>.9998&&o.p.every(function(x){return Math.abs(dot(s.n,V[x])-s.d)<eps*5})){o.g=id;q.push(o)}}}
+var nx={},st=null,cnt=0;M.forEach(function(f){for(var k=0;k<3;k++){var x=f.p[k],y=f.p[(k+1)%3],o=F[by[y+','+x]];if(!o||o.g!==id){nx[x]=y;st=x;cnt++}}});var lp=[],x=st;do{lp.push(x);x=nx[x]}while(x!=null&&+x!==+st&&lp.length<=cnt);
+if(lp.length===cnt&&+x===+st)G.push(lp.map(Number));else{M.forEach(function(f,j){f.g=j?G.length:id;G.push(f.p)})}});
+var mp={},v=[],E=[],eb={};G=G.map(function(l){return l.map(function(q){if(mp[q]==null){mp[q]=v.length;v.push(V[q])}return mp[q]})});
+G.forEach(function(l,j){l.forEach(function(x,k){var y=l[(k+1)%l.length],r=eb[y+','+x];if(r!=null)E.push([x,y,j,r]);else eb[x+','+y]=j})});return{v:v,f:G,e:E}}
+/* a hull in some size, around its own middle c0 */
+function sized(H,s){var fl=s[0]*s[1]*s[2]<0,v=H.v.map(function(p){return[p[0]*s[0],p[1]*s[1],p[2]*s[2]]}),lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9],r=0;v.forEach(function(p){for(var k=0;k<3;k++){lo[k]=Math.min(lo[k],p[k]);hi[k]=Math.max(hi[k],p[k])}});
+var c=[0,1,2].map(function(k){return(lo[k]+hi[k])/2});v=v.map(function(p){var q=sub(p,c);r=Math.max(r,dot(q,q));return q});var f=fl?H.f.map(function(l){return l.slice().reverse()}):H.f,
+n=f.map(function(l){var m=[0,0,0];for(var k=1;k<l.length-1;k++)m=mad(m,cross(sub(v[l[k]],v[l[0]]),sub(v[l[k+1]],v[l[0]])),1);return unit(m)||[0,1,0]});
+return{v:v,f:f,n:n,d:f.map(function(l,j){return Math.max.apply(null,l.map(function(q){return dot(n[j],v[q])}))}),e:H.e,x:H.e.map(function(e){return cross(n[e[3]],n[e[2]])}),c:[0,0,0],c0:c,r:Math.sqrt(r)}}
+/* the hull turned by m and moved by t */
+function moved(H,m,t){var n=H.n.map(function(a){return rot(m,a)});return{v:H.v.map(function(a){return mad(rot(m,a),t,1)}),f:H.f,n:n,d:H.d.map(function(d,j){return d+dot(n[j],t)}),e:H.e,x:H.x.map(function(a){return rot(m,a)}),c:t,r:H.r}}
+/* triangle tree: nodes are [first, count, left, right], children come after their parent */
+function tree(B){var F=B.F,V=B.V,id=F.map(function(f,i){return i}),ce=F.map(function(f){return[0,1,2].map(function(k){return V[f[0]][k]+V[f[1]][k]+V[f[2]][k]})}),nd=[[0,id.length,0,0]];
+for(var i=0;i<nd.length;i++){var q=nd[i],a=q[0],n=q[1];if(n<=4)continue;var lo=[1/0,1/0,1/0],hi=[-1/0,-1/0,-1/0];for(var j=a;j<a+n;j++)for(var k=0;k<3;k++){var x=ce[id[j]][k];if(x<lo[k])lo[k]=x;if(x>hi[k])hi[k]=x}
+var ax=0;for(k=1;k<3;k++)if(hi[k]-lo[k]>hi[ax]-lo[ax])ax=k;var md=(lo[ax]+hi[ax])/2,l=a,r=a+n-1;while(l<=r){if(ce[id[l]][ax]<md)l++;else{var t=id[l];id[l]=id[r];id[r]=t;r--}}if(l===a||l===a+n)l=a+(n>>1);q[2]=nd.length;q[3]=nd.length+1;nd.push([a,l-a,0,0],[l,a+n-l,0,0])}
+var by=new Map(),K=V.length;F.forEach(function(f,i){for(var k=0;k<3;k++){var a=f[k],b=f[(k+1)%3],s=a<b?a*K+b:b*K+a,L=by.get(s);if(!L)by.set(s,L=[]);L.push(f[(k+2)%3])}});
+/* the third points of the triangles across each edge */
+B.ac=F.map(function(f){return[0,1,2].map(function(k){var a=f[k],b=f[(k+1)%3],o=f[(k+2)%3];return by.get(a<b?a*K+b:b*K+a).filter(function(x){return x!==o})})});B.id=id;B.nd=nd}
+/* the triangles in some size. ef: edges that stick out or have no neighbour, vf: points on such an edge; flat and inward edges never push, so nothing trips over the seams of a flat floor */
+function meshed(B,s){if(!B.nd)tree(B);var fl=s[0]*s[1]*s[2]<0,v=B.V.map(function(p){return[p[0]*s[0],p[1]*s[1],p[2]*s[2]]}),M={v:v,F:B.F,fl:fl,n:[],d:[],ef:[],vf:new Uint8Array(v.length),nd:B.nd,id:B.id,bb:new Float64Array(B.nd.length*6),r:0};
+v.forEach(function(p){M.r=Math.max(M.r,dot(p,p))});M.r=Math.sqrt(M.r);B.F.forEach(function(f,i){var a=v[f[0]],n=unit(cross(sub(v[f[1]],a),sub(v[f[2]],a)));if(n&&fl)n=[-n[0],-n[1],-n[2]];M.n.push(n);M.d.push(n?dot(n,a):0);
+M.ef.push(n?B.ac[i].map(function(L,k){var p=v[f[k]],u=unit(sub(v[f[(k+1)%3]],p)),out=L.every(function(o){var w=sub(v[o],p),h=mad(w,u,-dot(w,u));return dot(n,w)<-.02*Math.sqrt(dot(h,h))});if(out)M.vf[f[k]]=M.vf[f[(k+1)%3]]=1;return out}):[])});
+for(var i=M.nd.length-1;i>=0;i--){var q=M.nd[i],o=i*6,k,j;for(k=0;k<3;k++){M.bb[o+k]=1/0;M.bb[o+3+k]=-1/0}if(q[2])for(j=2;j<4;j++)for(k=0;k<3;k++){M.bb[o+k]=Math.min(M.bb[o+k],M.bb[q[j]*6+k]);M.bb[o+3+k]=Math.max(M.bb[o+3+k],M.bb[q[j]*6+3+k])}
+else for(j=q[0];j<q[0]+q[1];j++)B.F[B.id[j]].forEach(function(x){for(k=0;k<3;k++){M.bb[o+k]=Math.min(M.bb[o+k],v[x][k]);M.bb[o+3+k]=Math.max(M.bb[o+3+k],v[x][k])}})}return M}
+function near(M,lo,hi,fn){var st=[0],b=M.bb;while(st.length){var i=st.pop(),o=i*6;if(b[o]>hi[0]||b[o+1]>hi[1]||b[o+2]>hi[2]||b[o+3]<lo[0]||b[o+4]<lo[1]||b[o+5]<lo[2])continue;var q=M.nd[i];if(q[2])st.push(q[2],q[3]);else for(var j=q[0];j<q[0]+q[1];j++)if(M.n[M.id[j]])fn(M.id[j])}}
+/* cuts polygon P to the inside of polygon R, whose front faces n */
+function clip(P,R,n,sl){for(var i=0;i<R.length&&P.length;i++){var u=R[i],s=unit(cross(sub(R[(i+1)%R.length],u),n));if(!s)continue;var d=dot(s,u)+sl,O=[];for(var j=0;j<P.length;j++){var a=P[j],b=P[(j+1)%P.length],x=dot(s,a)-d,y=dot(s,b)-d;if(x<=0)O.push(a);if(x<0&&y>0||x>0&&y<0)O.push(mad(a,sub(b,a),x/(x-y)))}P=O}return P}
+/* a contact is [normal from A to B, point on A, point on B]. Keeps the outermost few of each direction */
+function few(L){var G=[];L.forEach(function(c){var g=G.find(function(g){return dot(g[0][0],c[0])>.99});if(g)g.push(c);else G.push([c])});var O=[];G.forEach(function(g){var n=g[0][0],t=unit(cross(n,Math.abs(n[0])<.7?[1,0,0]:[0,1,0])),u=cross(n,t),pk=[];
+[t,u].forEach(function(a){[1,-1].forEach(function(s){var b=null,m=-1/0;g.forEach(function(c){var x=s*dot(a,c[1])+s*.01*dot(a===t?u:t,c[1]);if(x>m+1e-6){m=x;b=c}});pk.push(b)})});
+pk.forEach(function(c,i){if(!pk.slice(0,i).some(function(o){var e=sub(o[1],c[1]);return dot(e,e)<1e-6}))O.push(c)})});return O}
+function lines(p,u,q,v){var w=sub(p,q),a=dot(u,u),b=dot(u,v),c=dot(v,v),d=dot(u,w),e=dot(v,w),k=a*c-b*b;if(k<1e-12)return[p,q];return[mad(p,u,Math.max(0,Math.min(1,(b*e-c*d)/k))),mad(q,v,Math.max(0,Math.min(1,(a*e-b*d)/k)))]}
+/* the face of A that B is least far behind: [distance, face] */
+function facing(A,V){var m=-1/0,f=-1;for(var i=0;i<A.n.length;i++){var n=A.n[i],l=1/0;for(var j=0;j<V.length;j++){var d=dot(n,V[j]);if(d<l)l=d}l-=A.d[i];if(l>m){m=l;f=i;if(m>0)break}}return[m,f]}
+function against(A,n){var m=1/0,b=0;for(var i=0;i<A.n.length;i++){var d=dot(A.n[i],n);if(d<m){m=d;b=i}}return A.f[b].map(function(x){return A.v[x]})}
+function hullHull(A,B){var a=facing(A,B.v);if(a[0]>0)return[];var b=facing(B,A.v);if(b[0]>0)return[];var best=Math.max(a[0],b[0]),skin=Math.min(.005,.02*Math.min(A.r,B.r)),m=-1/0,ed=null;
+if(best<-skin)for(var i=0;i<A.e.length;i++){var e=A.e[i],X=A.x[i],n1=A.n[e[2]],n2=A.n[e[3]];for(var j=0;j<B.e.length;j++){var g=B.e[j],c=-dot(B.n[g[2]],X),d=-dot(B.n[g[3]],X);if(c*d>=0)continue;var Y=B.x[j],p=dot(n1,Y),q=dot(n2,Y);if(p*q>=0||c*q<=0)continue;
+var ax=unit(cross(X,Y));if(!ax)continue;var pa=A.v[e[0]];if(dot(ax,sub(pa,A.c))<0)ax=[-ax[0],-ax[1],-ax[2]];var s=dot(ax,sub(B.v[g[0]],pa));if(s>0)return[];if(s>m){m=s;ed=[ax,pa,sub(A.v[e[1]],pa),B.v[g[0]],sub(B.v[g[1]],B.v[g[0]])]}}}
+if(ed&&m>best*.9+skin){var l=lines(ed[1],ed[2],ed[3],ed[4]);return[[ed[0],l[0],l[1]]]}
+var sw=b[0]>a[0]+skin*.2,R=sw?B:A,I=sw?A:B,f=sw?b[1]:a[1],n=R.n[f],o=[];clip(against(I,n),R.f[f].map(function(x){return R.v[x]}),n,1e-4).forEach(function(p){var d=dot(n,p)-R.d[f];if(d<=0){var r=mad(p,n,-d);o.push(sw?[[-n[0],-n[1],-n[2]],p,r]:[n,r,p])}});return few(o)}
+function hullMesh(H,M){var lo=[1/0,1/0,1/0],hi=[-1/0,-1/0,-1/0],O=[],skin=Math.min(.02,.05*H.r);H.v.forEach(function(p){for(var k=0;k<3;k++){if(p[k]<lo[k])lo[k]=p[k];if(p[k]>hi[k])hi[k]=p[k]}});
+near(M,lo,hi,function(i){var n=M.n[i],d=M.d[i],f=M.F[i],t=[M.v[f[0]],M.v[f[1]],M.v[f[2]]],dn=1/0,k,j;if(dot(n,H.c)<d)return;for(j=0;j<H.v.length;j++){var x=dot(n,H.v[j])-d;if(x<dn)dn=x}if(dn>0)return;var h=facing(H,t);if(h[0]>0)return;
+var best=h[0],ed=null,use;if(dn<-.005)for(k=0;k<3;k++){var a=t[k],u=sub(t[(k+1)%3],a),w=sub(t[(k+2)%3],a);for(j=0;j<H.e.length;j++){var e=H.e[j],m=unit(cross(u,H.x[j]));if(!m)continue;if(dot(m,w)>0)m=[-m[0],-m[1],-m[2]];
+/* the hull's edge must be its outermost one towards the triangle */
+var n1=H.n[e[2]],n2=H.n[e[3]],X=H.x[j];if(dot(m,n1)+dot(m,n2)>=0||dot(cross(n1,m),X)*dot(cross(m,n2),X)<=0)continue;var p=H.v[e[0]],s=dot(m,sub(p,a));if(s>0)return;if(s>best+.001){best=s;ed=[m,p,sub(H.v[e[1]],p),a,u]}}}
+use=dn>=best-skin;if(!use){var ax=ed?ed[0]:[-H.n[h[1]][0],-H.n[h[1]][1],-H.n[h[1]][2]];if(dot(ax,n)<-.05)return;var g=t.map(function(p){return dot(ax,p)}),mx=Math.max(g[0],g[1],g[2]),on=g.map(function(q){return q>mx-.001}),c=on.filter(Boolean).length;
+if(c===3||c===2&&!M.ef[i][on[0]&&on[1]?0:on[1]&&on[2]?1:2]||c===1&&!M.vf[f[on.indexOf(true)]]){if(-dn>H.r*.5)return;use=1}}
+if(use){var nn=[-n[0],-n[1],-n[2]];clip(against(H,n),M.fl?[t[0],t[2],t[1]]:t,n,1e-4).forEach(function(p){var q=dot(n,p)-d;if(q<=0)O.push([nn,p,mad(p,n,-q)])});return}
+if(ed){var l=lines(ed[1],ed[2],ed[3],ed[4]);O.push([[-ax[0],-ax[1],-ax[2]],l[0],l[1]]);return}
+var hn=H.n[h[1]],hd=H.d[h[1]];clip(t,H.f[h[1]].map(function(x){return H.v[x]}),hn,1e-4).forEach(function(p){var q=dot(hn,p)-hd;if(q<=0)O.push([hn,mad(p,hn,-q),p])})});return few(O)}
+/* the closest point of a triangle to p, and where it lies: 0 inside, 1..3 on edge k-1, 4..6 at point k-4 */
+function onTri(p,a,b,c){var ab=sub(b,a),ac=sub(c,a),ap=sub(p,a),d1=dot(ab,ap),d2=dot(ac,ap);if(d1<=0&&d2<=0)return[a,4];var bp=sub(p,b),d3=dot(ab,bp),d4=dot(ac,bp);if(d3>=0&&d4<=d3)return[b,5];var vc=d1*d4-d3*d2;if(vc<=0&&d1>=0&&d3<=0)return[mad(a,ab,d1/(d1-d3)),1];
+var cp=sub(p,c),d5=dot(ab,cp),d6=dot(ac,cp);if(d6>=0&&d5<=d6)return[c,6];var vb=d5*d2-d1*d6;if(vb<=0&&d2>=0&&d6<=0)return[mad(a,ac,d2/(d2-d6)),3];var va=d3*d6-d5*d4;if(va<=0&&d4-d3>=0&&d5-d6>=0)return[mad(b,sub(c,b),(d4-d3)/(d4-d3+d5-d6)),2];var k=1/(va+vb+vc);return[mad(mad(a,ab,vb*k),ac,vc*k),0]}
+function ballAt(p,R,q,n){var d=sub(q,p),l=Math.sqrt(dot(d,d)),u=l>1e-6?[d[0]/l,d[1]/l,d[2]/l]:[-n[0],-n[1],-n[2]];return[u,mad(p,u,R),q]}
+function ballMesh(p,R,M){var O=[];near(M,[p[0]-R,p[1]-R,p[2]-R],[p[0]+R,p[1]+R,p[2]+R],function(i){var n=M.n[i],f=M.F[i],h=dot(n,p)-M.d[i];if(h<0||h>R)return;var c=onTri(p,M.v[f[0]],M.v[f[1]],M.v[f[2]]),d=sub(c[0],p),w=c[1],q=dot(d,d);if(q>R*R||q>h*h+1e-9&&(w>0&&w<4&&!M.ef[i][w-1]||w>3&&!M.vf[f[w-4]]))return;
+if(!O.some(function(o){var e=sub(o[2],c[0]);return dot(e,e)<1e-8}))O.push(ballAt(p,R,c[0],n))});return O.length>4?few(O):O}
+function ballHull(p,R,H){var m=-1/0,f=0,b=null,bd=R*R;for(var i=0;i<H.n.length;i++){var d=dot(H.n[i],p)-H.d[i];if(d>R)return[];if(d>m){m=d;f=i}}if(m<=0)return[[[-H.n[f][0],-H.n[f][1],-H.n[f][2]],mad(p,H.n[f],-R),mad(p,H.n[f],-m)]];
+H.f.forEach(function(l,i){if(dot(H.n[i],p)<=H.d[i])return;for(var k=1;k<l.length-1;k++){var c=onTri(p,H.v[l[0]],H.v[l[k]],H.v[l[k+1]])[0],e=sub(c,p),q=dot(e,e);if(q<bd){bd=q;b=c;f=i}}});return b?[ballAt(p,R,b,H.n[f])]:[]}
+/* every solver call: works in the space of the second shape, then hands the contacts to cannon */
+function pair(fn){return function(si,sj,xi,xj,qi,qj,bi,bj,rsi,rsj){var nw=this,mj=mat(qj),t=tor(mj,[xi.x-xj.x,xi.y-xj.y,xi.z-xj.z]),L;if(fn===ballMesh||fn===ballHull)L=fn(t,si.radius,fn===ballMesh?sj.M:hOf(sj));
+else{var mi=mat(qi),a=tor(mj,[mi[0],mi[3],mi[6]]),b=tor(mj,[mi[1],mi[4],mi[7]]),c=tor(mj,[mi[2],mi[5],mi[8]]);L=fn(moved(hOf(si),[a[0],b[0],c[0],a[1],b[1],c[1],a[2],b[2],c[2]],t),fn===hullMesh?sj.M:hOf(sj))}
+L.forEach(function(c){var r=nw.createContactEquation(bi,bj,si,sj,rsi,rsj),n=rot(mj,c[0]),p=rot(mj,c[1]),q=rot(mj,c[2]);r.ni.set(n[0],n[1],n[2]);r.ri.set(p[0]+xj.x-bi.position.x,p[1]+xj.y-bi.position.y,p[2]+xj.z-bi.position.z);r.rj.set(q[0]+xj.x-bj.position.x,q[1]+xj.y-bj.position.y,q[2]+xj.z-bj.position.z);nw.result.push(r);nw.createFrictionEquationsFromContact(r,nw.frictionResult)})}}
+var CUBE=null;function hOf(s){if(s.H)return s.H;if(!CUBE){var v=[];for(var i=0;i<8;i++)v.push([i&1?1:-1,i&2?1:-1,i&4?1:-1]);CUBE=hull(v,2)}var h=s.halfExtents;return s.H=sized(CUBE,[h.x,h.y,h.z])}
+N[BX|CX]=N[CX]=pair(hullHull);N[BX|TM]=N[CX|TM]=pair(hullMesh);N[SP|CX]=pair(ballHull);N[SP|TM]=pair(ballMesh);
+/* the collision shape for a geometry at scale s: {sh, off}, or null when a hull is asked for and the model is flat */
+return{weld:function(g){return g._mb||(g._mb=weld(g))},hull:function(g){var b=g._mb||(g._mb=weld(g));return b.H===undefined?b.H=hull(b.V,b.z):b.H},shape:function(g,s,cvx){if(!g._mb)g._mb=weld(g);var b=g._mb,k=(cvx?'h':'m')+s.map(function(x){return x.toFixed(6)}).join(),sh=new C.Shape(),D0,pts;s=s.map(function(x){return Math.abs(x)<1e-4?1e-4:x});if(cvx?!this.hull(g):!b.F.length)return null;
+if(b.k!==k){b.k=k;b.S=cvx?sized(b.H,s):meshed(b,s)}D0=b.S;if(cvx){sh.type=CX;sh.H=D0;pts=D0.v}else{sh.type=TM;sh.M=D0;var o=D0.bb;pts=[];for(var i=0;i<8;i++)pts.push([o[i&1?3:0],o[i&2?4:1],o[i&4?5:2]])}
+sh.boundingSphereRadius=D0.r;sh.updateBoundingSphereRadius=function(){};sh.volume=function(){return 1};sh.calculateWorldAABB=function(p,q,mn,mx){var m=mat(q),l=[1/0,1/0,1/0],h=[-1/0,-1/0,-1/0];pts.forEach(function(v){v=rot(m,v);for(var k=0;k<3;k++){l[k]=Math.min(l[k],v[k]);h[k]=Math.max(h[k],v[k])}});mn.set(l[0]+p.x,l[1]+p.y,l[2]+p.z);mx.set(h[0]+p.x,h[1]+p.y,h[2]+p.z)};
+var f=cvx?D0.c0:[0,0,0];return{sh:sh,off:new C.Vec3(f[0],f[1],f[2])}}}}
+/* box and sphere colliders for a bounding box at scale s: he half sizes, ce middle. Very flat models get some thickness, or things would fall through */
+function colFit(bb,s){var g=function(v,k){return v.getComponent(k)},he=[0,1,2].map(function(k){return Math.abs((g(bb.max,k)-g(bb.min,k))*s[k])/2}),ce=[0,1,2].map(function(k){return(g(bb.max,k)+g(bb.min,k))/2*s[k]});
+if(he[1]<.05){ce[1]-=.25-he[1];he[1]=.25}he[0]=Math.max(he[0],.05);he[2]=Math.max(he[2],.05);return{he:he,ce:ce}}
+function PhysWorld(P){var C=window.CANNON,W=new C.World(),MP=null,L=[],FIX=1/120,acc=0,hit={},sn=0,G=P.phys&&P.phys.g!=null&&P.phys.g!==''?+P.phys.g||0:9.81,v=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
 W.gravity.set(0,-G,0);W.broadphase=new C.NaiveBroadphase();W.solver.iterations=10;W.defaultContactMaterial.contactEquationRelaxation=W.defaultContactMaterial.frictionEquationRelaxation=6;
 function wt(g){g.updateMatrixWorld(true);g.getWorldPosition(v);g.getWorldQuaternion(q);g.getWorldScale(s)}
 function build(it){var ob=it.ob,c=it.c,g=ob.g,m=g.children[0];wt(g);it.s=s.toArray();if(!m||!m.geometry)return null;var gb=m.geometry;if(!gb.boundingBox)gb.computeBoundingBox();
-var mn=gb.boundingBox.min,mx=gb.boundingBox.max,he=[0,1,2].map(function(k){return Math.abs((mx.getComponent(k)-mn.getComponent(k))*s.getComponent(k))/2}),ce=[0,1,2].map(function(k){return(mx.getComponent(k)+mn.getComponent(k))/2*s.getComponent(k)});
-if(he[1]<.05){ce[1]-=.25-he[1];he[1]=.25}he[0]=Math.max(he[0],.05);he[2]=Math.max(he[2],.05);
+var fit=colFit(gb.boundingBox,it.s),he=fit.he,ce=fit.ce;
 var dyn=c.rb&&!c.kin,b=new C.Body({mass:dyn?Math.max(.001,+c.mass||1):0,type:dyn?C.Body.DYNAMIC:C.Body.KINEMATIC,linearDamping:Math.min(.999,1-Math.exp(-Math.max(0,+c.drag||0))),angularDamping:Math.min(.999,1-Math.exp(-Math.max(0,+c.adrag||0)))});
 b.material=new C.Material();b.material.friction=Math.sqrt(Math.max(0,Math.min(1,+c.fric||0)));b.material.restitution=Math.sqrt(Math.max(0,Math.min(1,+c.bounce||0)));
-b.addShape(c.col==='sphere'?new C.Sphere(Math.max(he[0],he[1],he[2])):new C.Box(new C.Vec3(he[0],he[1],he[2])),new C.Vec3(ce[0],ce[1],ce[2]));
+var mc=null;if(c.col==='mesh'){MP=MP||MeshPhys(C,W);mc=MP.shape(gb,s.toArray(),dyn||c.cvx)}
+if(mc)b.addShape(mc.sh,mc.off);else b.addShape(c.col==='sphere'?new C.Sphere(Math.max(he[0],he[1],he[2])):new C.Box(new C.Vec3(he[0],he[1],he[2])),new C.Vec3(ce[0],ce[1],ce[2]));
 b.position.set(v.x,v.y,v.z);b.quaternion.set(q.x,q.y,q.z,q.w);b.allowSleep=false;W.addBody(b);it.dyn=dyn;it.at=v.toArray();it.aq=q.toArray();it.fix=v.toArray();return b}
 function add(ob){if(ob.isHead||!ob.o.p||ob.o.lt)return;var c=physOf(ob.o);if(c.col==='none')return;var it={ob:ob,c:c};it.b=build(it);if(it.b)L.push(it)}
 function clear(){L.forEach(function(it){W.removeBody(it.b)});L=[];acc=0}
 function step(dt){L=L.filter(function(it){if(it.ob.dead){W.removeBody(it.b);return false}return true});
 L.forEach(function(it){var b=it.b,g=it.ob.g;b.collisionResponse=g.visible;wt(g);
-if(s.toArray().some(function(x,k){return Math.abs(x-it.s[k])>1e-6})){var lv=b.velocity.clone(),av=b.angularVelocity.clone();W.removeBody(b);b=it.b=build(it);b.velocity.copy(lv);b.angularVelocity.copy(av);return}
+if(s.toArray().some(function(x,k){return Math.abs(x-it.s[k])>1e-6})){var lv=b.velocity.clone(),av=b.angularVelocity.clone();W.removeBody(b);b=it.b=build(it);b.velocity.copy(lv);b.angularVelocity.copy(av);it.go=it.at;return}
 var moved=v.toArray().some(function(x,k){return Math.abs(x-it.at[k])>1e-7})||q.toArray().some(function(x,k){return Math.abs(x-it.aq[k])>1e-7});
 if(it.dyn){if(moved){b.position.set(v.x,v.y,v.z);b.quaternion.set(q.x,q.y,q.z,q.w);it.fix=v.toArray()}}
 else{var far=v.distanceTo(new THREE.Vector3(b.position.x,b.position.y,b.position.z))>2;if(dt>0&&!far)b.velocity.set((v.x-b.position.x)/dt,(v.y-b.position.y)/dt,(v.z-b.position.z)/dt);else b.velocity.set(0,0,0);it.go=v.toArray();b.quaternion.set(q.x,q.y,q.z,q.w)}});
